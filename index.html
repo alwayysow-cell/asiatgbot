@@ -8,7 +8,7 @@
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- D3.js v7 & TopoJSON Client v3 -->
+    <!-- D3.js v7 & TopoJSON Client v3 с резервными CDN -->
     <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
     <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
     <!-- Шрифт Inter -->
@@ -134,15 +134,45 @@
         .micro-marker {
             cursor: pointer;
         }
+        .micro-touch-area {
+            fill: transparent;
+            pointer-events: all;
+        }
         .micro-marker-bg {
             fill: rgba(56, 189, 248, 0.24);
             stroke: #38bdf8;
             stroke-width: 1px;
             transition: fill 0.18s ease, stroke 0.18s ease;
+            pointer-events: none;
         }
         .micro-marker-dot {
             fill: #e0f2fe;
             pointer-events: none;
+        }
+        /* Резервные узлы стран, если внешний CDN TopoJSON недоступен */
+        .schematic-node {
+            cursor: pointer;
+        }
+        .schematic-node-bg {
+            fill: rgba(30, 41, 59, 0.85);
+            stroke: #38bdf8;
+            stroke-width: 1px;
+            transition: fill 0.18s ease, stroke 0.18s ease;
+        }
+        .schematic-node:hover .schematic-node-bg {
+            fill: rgba(56, 189, 248, 0.25);
+        }
+        .schematic-correct .schematic-node-bg {
+            fill: rgba(16, 185, 129, 0.35) !important;
+            stroke: #10b981 !important;
+        }
+        .schematic-wrong .schematic-node-bg {
+            fill: rgba(244, 63, 94, 0.38) !important;
+            stroke: #f43f5e !important;
+        }
+        .schematic-highlight .schematic-node-bg {
+            fill: rgba(56, 189, 248, 0.5) !important;
+            stroke: #bae6fd !important;
         }
         .micro-correct .micro-marker-bg {
             fill: rgba(16, 185, 129, 0.35) !important;
@@ -186,7 +216,8 @@
         .country-pulse {
             animation: pulseTarget 1s infinite ease-in-out !important;
         }
-        .micro-pulse .micro-marker-bg {
+        .micro-pulse .micro-marker-bg,
+        .schematic-pulse .schematic-node-bg {
             animation: pulseTarget 1s infinite ease-in-out !important;
         }
 
@@ -321,24 +352,18 @@
         <!-- БЛОК ИНТЕРАКТИВНОЙ КАРТЫ -->
         <section id="map-section" class="relative w-full mb-2.5 flex-col fade-in">
             <div id="map-wrapper" class="relative w-full h-[340px] sm:h-[440px] rounded-2xl border border-borderSubtle overflow-hidden shadow-2xl">
-                <!-- Индикатор загрузки карты -->
-                <div id="map-loader" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0a0d12]/90 text-center p-4">
-                    <div class="w-8 h-8 border-2 border-accentSky border-t-transparent rounded-full animate-spin mb-3"></div>
-                    <p class="text-xs font-medium text-slate-300">Загрузка политической карты Азии...</p>
+                <!-- Индикатор загрузки детальных контуров (не блокирует интерфейс) -->
+                <div id="map-loader" class="hidden pointer-events-none absolute top-2.5 right-2.5 z-20 flex items-center gap-2 bg-[#0a0d12]/90 border border-borderSubtle backdrop-blur-md px-2.5 py-1.5 rounded-xl shadow-lg">
+                    <div class="w-3.5 h-3.5 border-2 border-accentSky border-t-transparent rounded-full animate-spin"></div>
+                    <span class="text-[11px] font-medium text-slate-300">Контуры...</span>
                 </div>
 
-                <!-- Сообщение об ошибке сети / Fallback -->
-                <div id="map-fallback-msg" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center bg-bgCard p-6 text-center">
-                    <p class="text-sm font-bold text-white mb-1">Не удалось загрузить векторную карту</p>
-                    <p class="text-xs text-slate-400 max-w-md mb-4">Проверьте подключение к интернету. Вы можете продолжить тренировку в тестах или в Атласе.</p>
-                    <div class="flex gap-2">
-                        <button onclick="retryMapLoad()" class="px-4 py-2 rounded-xl bg-bgCardHover border border-borderSubtle text-white text-xs font-semibold">
-                            Повторить
-                        </button>
-                        <button onclick="selectPrimaryTab('quiz')" class="px-4 py-2 rounded-xl bg-accentSky text-bgMain text-xs font-bold">
-                            Перейти к тестам
-                        </button>
-                    </div>
+                <!-- Плашка резервного режима карты (если CDN недоступен) -->
+                <div id="map-fallback-msg" class="hidden absolute top-2.5 right-2.5 z-20 bg-bgCard/95 border border-amber-500/40 backdrop-blur-md px-2.5 py-1 rounded-xl flex items-center gap-2 shadow-lg">
+                    <span class="text-[10px] font-semibold text-amber-300">Офлайн-схема</span>
+                    <button onclick="retryMapLoad()" class="text-[10px] font-bold text-accentSky underline">
+                        Обновить
+                    </button>
                 </div>
 
                 <!-- SVG Карта -->
@@ -482,12 +507,12 @@
                 <!-- 4 варианта ответа -->
                 <div id="options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2.5"></div>
 
-                <!-- Обратная связь и HTML-фолбэк кнопки Далее (на случай открытия вне Telegram) -->
+                <!-- Обратная связь и кнопка Далее (работает и в браузере, и синхронно с MainButton в Telegram) -->
                 <div class="mt-auto pt-1 min-h-[44px] flex items-center justify-between gap-3">
                     <div id="feedback-message" class="text-xs sm:text-sm font-medium text-slate-400 break-words">
                         Выберите один из 4 вариантов
                     </div>
-                    <button id="next-btn" onclick="nextQuizQuestion()" class="hidden px-5 py-2.5 rounded-xl bg-accentEmerald text-bgMain font-bold text-xs sm:text-sm hover:opacity-90 transition-all flex items-center gap-1.5 shrink-0 active:scale-95">
+                    <button id="next-btn" onclick="nextQuizQuestion()" class="hidden px-5 py-2.5 rounded-xl bg-accentEmerald text-bgMain font-bold text-xs sm:text-sm hover:opacity-90 transition-all flex items-center gap-1.5 shrink-0 active:scale-95 shadow-lg shadow-accentEmerald/20">
                         <span>Дальше</span>
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
@@ -627,36 +652,61 @@
 
     <script>
         /**
-         * ИНТЕГРАЦИЯ TELEGRAM WEBAPP SDK
+         * ГЛОБАЛЬНЫЙ ПЕРЕХВАТ ОШИБОК ДЛЯ ЗАЩИТЫ ОТ ЗАВИСАНИЯ UI
          */
-        const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-        let isTelegramEnv = Boolean(tg && tg.initData && tg.initData.length > 0);
+        window.addEventListener('error', (event) => {
+            console.warn('Runtime error caught safely:', event.message);
+        });
+        window.addEventListener('unhandledrejection', (event) => {
+            console.warn('Unhandled promise rejection caught safely:', event.reason);
+        });
+
+        /**
+         * ИНТЕГРАЦИЯ TELEGRAM WEBAPP SDK С БЕЗОПАСНЫМИ ОБЕРТКАМИ
+         */
+        const tg = (typeof window !== 'undefined' && window.Telegram && window.Telegram.WebApp)
+            ? window.Telegram.WebApp
+            : null;
+        let isTelegramEnv = Boolean(tg && typeof tg.initData === 'string' && tg.initData.length > 0);
         let mainButtonAction = null;
+
+        function hasTgVersion(ver) {
+            if (!tg || typeof tg.isVersionAtLeast !== 'function') return false;
+            try {
+                return tg.isVersionAtLeast(ver);
+            } catch (e) {
+                return false;
+            }
+        }
 
         function initTelegramWebApp() {
             if (!tg) return;
 
             try {
-                tg.ready();
-                tg.expand();
+                if (typeof tg.ready === 'function') tg.ready();
+                if (typeof tg.expand === 'function') tg.expand();
 
-                if (typeof tg.disableVerticalSwipes === 'function') {
+                if (typeof tg.disableVerticalSwipes === 'function' && hasTgVersion('7.7')) {
                     tg.disableVerticalSwipes();
                 }
 
-                // Настройка цветов шапки, фона и нижней панели под темную тему приложения
-                if (typeof tg.setHeaderColor === 'function') {
+                if (typeof tg.setHeaderColor === 'function' && hasTgVersion('6.1')) {
                     tg.setHeaderColor('#0a0d12');
                 }
-                if (typeof tg.setBackgroundColor === 'function') {
+                if (typeof tg.setBackgroundColor === 'function' && hasTgVersion('6.1')) {
                     tg.setBackgroundColor('#0a0d12');
                 }
-                if (typeof tg.setBottomBarColor === 'function') {
+                if (typeof tg.setBottomBarColor === 'function' && hasTgVersion('7.10')) {
                     tg.setBottomBarColor('#111620');
                 }
 
-                // Обработчик нативной кнопки MainButton
-                if (tg.MainButton) {
+                if (typeof tg.onEvent === 'function') {
+                    tg.onEvent('viewportChanged', () => {
+                        handleMapResize();
+                    });
+                }
+
+                if (tg.MainButton && typeof tg.MainButton.onClick === 'function') {
                     tg.MainButton.onClick(() => {
                         hapticImpact('medium');
                         if (typeof mainButtonAction === 'function') {
@@ -665,15 +715,13 @@
                     });
                 }
 
-                // Обработчик нативной кнопки BackButton
-                if (tg.BackButton) {
+                if (tg.BackButton && typeof tg.BackButton.onClick === 'function') {
                     tg.BackButton.onClick(() => {
                         hapticImpact('light');
                         handleTelegramBack();
                     });
                 }
 
-                // Персонализация профиля из initDataUnsafe.user
                 const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
                 if (user) {
                     const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Игрок';
@@ -704,10 +752,9 @@
             }
         }
 
-        // Тактильная отдача HapticFeedback
         function hapticImpact(style = 'light') {
             try {
-                if (tg && tg.HapticFeedback) {
+                if (tg && tg.HapticFeedback && typeof tg.HapticFeedback.impactOccurred === 'function') {
                     tg.HapticFeedback.impactOccurred(style);
                 }
             } catch (e) {}
@@ -715,68 +762,73 @@
 
         function hapticNotification(type = 'success') {
             try {
-                if (tg && tg.HapticFeedback) {
+                if (tg && tg.HapticFeedback && typeof tg.HapticFeedback.notificationOccurred === 'function') {
                     tg.HapticFeedback.notificationOccurred(type);
                 }
             } catch (e) {}
         }
 
-        // Управление нативной кнопкой MainButton
         function setTelegramMainButton(visible, text = 'Дальше →', callback = null, color = '#10b981') {
             mainButtonAction = callback;
             if (!tg || !tg.MainButton) return;
 
             try {
                 if (visible) {
-                    tg.MainButton.setParams({
-                        text: text,
-                        color: color,
-                        text_color: '#0a0d12',
-                        is_active: true,
-                        is_visible: true
-                    });
-                } else {
+                    if (typeof tg.MainButton.setParams === 'function') {
+                        tg.MainButton.setParams({
+                            text: text,
+                            color: color,
+                            text_color: '#0a0d12',
+                            is_active: true,
+                            is_visible: true
+                        });
+                    } else if (typeof tg.MainButton.setText === 'function') {
+                        tg.MainButton.setText(text);
+                        if (typeof tg.MainButton.show === 'function') tg.MainButton.show();
+                    }
+                } else if (typeof tg.MainButton.hide === 'function') {
                     tg.MainButton.hide();
                 }
             } catch (e) {}
         }
 
-        // Управление нативной кнопкой BackButton
         function updateTelegramBackButton() {
             if (!tg || !tg.BackButton) return;
             try {
                 const shouldShow = state.isPreviewingFromDirectory || state.primaryTab !== 'map' || state.mode !== 'map_countries';
-                if (shouldShow) {
+                if (shouldShow && typeof tg.BackButton.show === 'function') {
                     tg.BackButton.show();
-                } else {
+                } else if (!shouldShow && typeof tg.BackButton.hide === 'function') {
                     tg.BackButton.hide();
                 }
             } catch (e) {}
         }
 
         function handleTelegramBack() {
-            if (!document.getElementById('reset-modal').classList.contains('hidden')) {
-                closeResetModal();
-                return;
-            }
-            if (!document.getElementById('stats-modal').classList.contains('hidden')) {
-                closeStatsModal();
-                return;
-            }
-            if (state.isPreviewingFromDirectory) {
-                closeMapPreview();
-                return;
-            }
-            if (state.navigationHistory.length > 0) {
-                const prev = state.navigationHistory.pop();
-                switchMode(prev.mode, false);
-            } else {
-                selectPrimaryTab('map', false);
-            }
+            try {
+                if (!document.getElementById('reset-modal').classList.contains('hidden')) {
+                    closeResetModal();
+                    return;
+                }
+                if (!document.getElementById('stats-modal').classList.contains('hidden')) {
+                    closeStatsModal();
+                    return;
+                }
+                if (state.isPreviewingFromDirectory) {
+                    closeMapPreview();
+                    return;
+                }
+                if (state.navigationHistory.length > 0) {
+                    const prev = state.navigationHistory.pop();
+                    switchMode(prev.mode, false);
+                } else {
+                    selectPrimaryTab('map', false);
+                }
+            } catch (e) {}
         }
 
         /**
-         * 48 ГОСУДАРСТВ ООН В АЗИИ С ТОЧНЫМИ ISO 3166-1 NUMERIC КОДАМИ И КООРДИНАТАМИ
+         * 48 ГОСУДАРСТВ ООН В АЗИИ С НОРМАЛИЗОВАННЫМИ ЧИСЛОВЫМИ ISO-КОДАМИ
          */
         const ASIA_COUNTRIES = [
             // Центральная Азия и Северная Евразия (6)
@@ -839,8 +891,20 @@
             { id: 'tr', iso: '792', flag: '🇹🇷', country: 'Турция', capital: 'Анкара', region: 'Западная Азия', coords: [35.2, 38.9], micro: false }
         ];
 
+        // Нормализация числового ISO кода (чтобы '051' и 51 всегда совпадали)
+        function normalizeIso(rawId) {
+            if (rawId === null || rawId === undefined) return '';
+            const num = Number(rawId);
+            if (!Number.isNaN(num) && num > 0) {
+                return String(num);
+            }
+            return String(rawId).replace(/^0+/, '');
+        }
+
         const ISO_TO_COUNTRY = {};
-        ASIA_COUNTRIES.forEach(c => { ISO_TO_COUNTRY[c.iso] = c; });
+        ASIA_COUNTRIES.forEach(c => {
+            ISO_TO_COUNTRY[normalizeIso(c.iso)] = c;
+        });
 
         const SUBREGIONS = [
             { id: 'all', label: 'Вся Азия (48)' },
@@ -854,8 +918,8 @@
         const STORAGE_KEY = 'asia_tma_progress_v1';
 
         let state = {
-            primaryTab: 'map', // 'map' | 'quiz' | 'mistakes' | 'atlas'
-            mode: 'map_countries', // 'map_countries' | 'map_capitals' | 'explore' | 'quiz_capitals' | 'quiz_countries' | 'mistakes' | 'directory'
+            primaryTab: 'map',
+            mode: 'map_countries',
             lastMapSubmode: 'map_countries',
             lastQuizSubmode: 'quiz_capitals',
             navigationHistory: [],
@@ -870,12 +934,12 @@
             mistakes: [],
             masteredIds: [],
 
-            // Очередь вопросов без повторений
             questionQueue: [],
             lastQuestionId: null,
 
             // Состояние карты
             mapLoaded: false,
+            hasDetailedGeo: false,
             mapTarget: null,
             mapMisses: 0,
             mapSolvedIds: new Set(),
@@ -884,6 +948,7 @@
             isPreviewingFromDirectory: false,
             isDraggingMap: false,
             dragStartPos: null,
+            currentZoomK: 1,
 
             // Состояние тестов
             currentQuiz: null,
@@ -893,6 +958,7 @@
 
         let svg, mapGroup, projection, pathGenerator, zoomBehavior;
         let toastTimer = null;
+        let mapResizeObserver = null;
 
         /**
          * Инициализация приложения
@@ -930,16 +996,26 @@
 
         function loadStateFromStorage() {
             return new Promise((resolve) => {
-                // Сначала читаем локальный кэш для мгновенного старта
                 try {
                     const localRaw = localStorage.getItem(STORAGE_KEY);
                     if (localRaw) applyLoadedData(localRaw);
                 } catch (e) {}
 
-                // Если доступен Telegram CloudStorage (Bot API 6.9+), подтягиваем облачные данные
-                if (tg && tg.CloudStorage && typeof tg.CloudStorage.getItem === 'function') {
+                if (tg && tg.CloudStorage && typeof tg.CloudStorage.getItem === 'function' && hasTgVersion('6.9')) {
+                    let settled = false;
+                    const fallbackTimer = setTimeout(() => {
+                        if (!settled) {
+                            settled = true;
+                            document.getElementById('modal-storage-status').textContent = 'Локальное хранилище устройства';
+                            resolve();
+                        }
+                    }, 1500);
+
                     try {
                         tg.CloudStorage.getItem(STORAGE_KEY, (err, value) => {
+                            if (settled) return;
+                            settled = true;
+                            clearTimeout(fallbackTimer);
                             if (!err) {
                                 state.cloudAvailable = true;
                                 document.getElementById('modal-storage-status').textContent = 'Telegram CloudStorage синхронизирован';
@@ -953,7 +1029,9 @@
                             resolve();
                         });
                         return;
-                    } catch (e) {}
+                    } catch (e) {
+                        clearTimeout(fallbackTimer);
+                    }
                 }
 
                 document.getElementById('modal-storage-status').textContent = 'Локальное хранилище устройства';
@@ -974,13 +1052,15 @@
                 localStorage.setItem(STORAGE_KEY, payload);
             } catch (e) {}
 
-            if (tg && tg.CloudStorage && typeof tg.CloudStorage.setItem === 'function') {
+            if (tg && tg.CloudStorage && typeof tg.CloudStorage.setItem === 'function' && hasTgVersion('6.9')) {
                 try {
                     tg.CloudStorage.setItem(STORAGE_KEY, payload, (err) => {
                         if (!err) {
                             const dot = document.getElementById('cloud-sync-dot');
-                            dot.classList.add('scale-150');
-                            setTimeout(() => dot.classList.remove('scale-150'), 300);
+                            if (dot) {
+                                dot.classList.add('scale-150');
+                                setTimeout(() => dot.classList.remove('scale-150'), 300);
+                            }
                         }
                     });
                 } catch (e) {}
@@ -999,20 +1079,22 @@
 
             const shareText = `🌏 Я изучил ${masteredCount} из 48 стран и столиц Азии с точностью ${accuracy}% (рекордная серия: ${state.bestStreak})! Проверь свои знания географии:`;
             const appUrl = window.location.href.startsWith('http') ? window.location.href : 'https://t.me';
+            const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(appUrl)}&text=${encodeURIComponent(shareText)}`;
 
-            if (tg && typeof tg.openTelegramLink === 'function') {
-                const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(appUrl)}&text=${encodeURIComponent(shareText)}`;
-                tg.openTelegramLink(tgShareUrl);
-            } else {
-                const fallbackUrl = `https://t.me/share/url?url=${encodeURIComponent(appUrl)}&text=${encodeURIComponent(shareText)}`;
-                window.open(fallbackUrl, '_blank');
-            }
+            try {
+                if (tg && typeof tg.openTelegramLink === 'function') {
+                    tg.openTelegramLink(tgShareUrl);
+                    return;
+                }
+            } catch (e) {}
+
+            window.open(tgShareUrl, '_blank');
         }
 
         /**
-         * Загрузка TopoJSON с таймаутом
+         * Загрузка TopoJSON с жестким таймаутом 4 секунды
          */
-        async function fetchWithTimeout(url, timeoutMs = 8000) {
+        async function fetchWithTimeout(url, timeoutMs = 4000) {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), timeoutMs);
             try {
@@ -1027,13 +1109,83 @@
         }
 
         /**
-         * ИНИЦИАЛИЗАЦИЯ ВЕКТОРНОЙ КАРТЫ АЗИИ (D3.js + TopoJSON)
-         * Проекция повернута .rotate([-90, 0]).center([0, 34]) — Россия и Азия без разрыва на 180-м меридиане
+         * Безопасное получение размеров контейнера карты (защита от 0x0 при анимации expand)
+         */
+        function getSafeMapDimensions() {
+            const wrapper = document.getElementById('map-wrapper');
+            const rawW = wrapper ? wrapper.clientWidth : 0;
+            const rawH = wrapper ? wrapper.clientHeight : 0;
+            const width = Math.max(rawW || window.innerWidth - 24, 320);
+            const height = Math.max(rawH || 340, 220);
+            return { width, height };
+        }
+
+        /**
+         * Построение встроенной схематической карты (мгновенная работа без интернета / CDN)
+         */
+        function renderBuiltInSchematicLayer() {
+            if (!mapGroup || !projection) return;
+
+            mapGroup.select('#schematic-layer').remove();
+            const schematicGroup = mapGroup.insert('g', '#micro-markers-layer')
+                .attr('id', 'schematic-layer');
+
+            // Схематический контур материка Евразия для визуального ориентира
+            const asiaOutlineCoords = [
+                [28, 41], [40, 42], [50, 40], [60, 55], [70, 72], [105, 76], [140, 72],
+                [170, 65], [142, 50], [130, 42], [122, 30], [108, 21], [103, 2],
+                [98, 16], [88, 22], [78, 8], [68, 24], [56, 26], [44, 13], [35, 31], [28, 41]
+            ];
+            const lineGen = d3.line()
+                .x(d => projection(d)[0])
+                .y(d => projection(d)[1])
+                .curve(d3.curveCatmullRomClosed);
+
+            schematicGroup.append('path')
+                .attr('d', lineGen(asiaOutlineCoords))
+                .attr('fill', '#111827')
+                .attr('stroke', '#1e293b')
+                .attr('stroke-width', 1.2);
+
+            const macroCountries = ASIA_COUNTRIES.filter(c => !c.micro);
+            const nodes = schematicGroup.selectAll('g.schematic-node')
+                .data(macroCountries)
+                .enter()
+                .append('g')
+                .attr('id', d => `schem-${d.id}`)
+                .attr('class', 'schematic-node')
+                .attr('transform', d => {
+                    const [x, y] = projection(d.coords);
+                    return `translate(${x}, ${y})`;
+                })
+                .on('click', function(event, d) {
+                    event.stopPropagation();
+                    if (state.isDraggingMap) return;
+                    handleMapCountryClick(d);
+                });
+
+            nodes.append('circle')
+                .attr('class', 'schematic-node-bg')
+                .attr('r', d => d.id === 'ru' || d.id === 'cn' || d.id === 'kz' || d.id === 'in' ? 14 : 9.5);
+
+            nodes.append('text')
+                .attr('text-anchor', 'middle')
+                .attr('dominant-baseline', 'central')
+                .style('font-size', '10px')
+                .style('pointer-events', 'none')
+                .text(d => d.flag);
+        }
+
+        /**
+         * ИНИЦИАЛИЗАЦИЯ ВЕКТОРНОЙ КАРТЫ АЗИИ (Мгновенный старт + мульти-CDN загрузка границ)
          */
         async function initVectorMap() {
-            const wrapper = document.getElementById('map-wrapper');
-            const width = wrapper.clientWidth || 760;
-            const height = wrapper.clientHeight || 420;
+            if (typeof d3 === 'undefined') {
+                document.getElementById('map-fallback-msg').classList.remove('hidden');
+                return;
+            }
+
+            const { width, height } = getSafeMapDimensions();
 
             svg = d3.select('#asia-map-svg')
                 .attr('viewBox', `0 0 ${width} ${height}`)
@@ -1057,28 +1209,22 @@
                     state.isDraggingMap = false;
                     if (event.sourceEvent) {
                         const pt = event.sourceEvent.touches ? event.sourceEvent.touches[0] : event.sourceEvent;
-                        state.dragStartPos = { x: pt.clientX, y: pt.clientY };
+                        if (pt) state.dragStartPos = { x: pt.clientX, y: pt.clientY };
                     }
                 })
                 .on('zoom', (event) => {
                     if (event.sourceEvent && state.dragStartPos) {
                         const pt = event.sourceEvent.touches ? event.sourceEvent.touches[0] : event.sourceEvent;
-                        const dist = Math.hypot(pt.clientX - state.dragStartPos.x, pt.clientY - state.dragStartPos.y);
-                        if (dist > 5) {
-                            state.isDraggingMap = true;
+                        if (pt) {
+                            const dist = Math.hypot(pt.clientX - state.dragStartPos.x, pt.clientY - state.dragStartPos.y);
+                            if (dist > 6) {
+                                state.isDraggingMap = true;
+                            }
                         }
                     }
+                    state.currentZoomK = event.transform.k;
                     mapGroup.attr('transform', event.transform);
-                    const k = event.transform.k;
-                    mapGroup.selectAll('.country-path').style('stroke-width', `${0.65 / k}px`);
-                    mapGroup.selectAll('.micro-marker-bg')
-                        .attr('r', Math.max(2.5, 6.8 / Math.pow(k, 0.65)))
-                        .style('stroke-width', `${1 / k}px`);
-                    mapGroup.selectAll('.micro-marker-dot')
-                        .attr('r', Math.max(1, 2.3 / Math.pow(k, 0.65)));
-                    mapGroup.selectAll('.map-label-text')
-                        .style('font-size', `${Math.max(4, 10 / Math.pow(k, 0.55))}px`)
-                        .style('stroke-width', `${2.2 / k}px`);
+                    applyZoomScaling(event.transform.k);
                 })
                 .on('end', () => {
                     setTimeout(() => { state.isDraggingMap = false; }, 60);
@@ -1086,34 +1232,55 @@
 
             svg.call(zoomBehavior);
 
+            // 1. Сначала мгновенно отрисовываем интерактивную карту (узлы + маркеры карликовых стран + подписи),
+            // чтобы пользователь мог играть с нулевой секунды без экрана ожидания!
+            renderBuiltInSchematicLayer();
+            renderMicroMarkersAndLabels();
+            state.mapLoaded = true;
+            updateMapRegionStyles();
+            setupMapResizeObserver();
+
+            // 2. В фоне подгружаем детальные политические контуры из нескольких CDN (таймаут 4 сек на каждый)
             const loader = document.getElementById('map-loader');
             const fallbackMsg = document.getElementById('map-fallback-msg');
             loader.classList.remove('hidden');
             fallbackMsg.classList.add('hidden');
 
-            const urls = [
-                'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json',
-                'https://unpkg.com/world-atlas@2/countries-110m.json',
-                'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json'
-            ];
-
-            let topology = null;
-            for (const url of urls) {
-                try {
-                    topology = await fetchWithTimeout(url, 8000);
-                    if (topology && topology.objects && topology.objects.countries) break;
-                } catch (err) {}
-            }
-
-            if (!topology) {
+            if (typeof topojson === 'undefined') {
                 loader.classList.add('hidden');
                 fallbackMsg.classList.remove('hidden');
                 return;
             }
 
+            const urls = [
+                'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json',
+                'https://unpkg.com/world-atlas@2/countries-110m.json',
+                'https://cdnjs.cloudflare.com/ajax/libs/world-atlas/2.0.2/countries-110m.json'
+            ];
+
+            let topology = null;
+            for (const url of urls) {
+                try {
+                    topology = await fetchWithTimeout(url, 4000);
+                    if (topology && topology.objects && topology.objects.countries) break;
+                } catch (err) {}
+            }
+
+            loader.classList.add('hidden');
+
+            if (!topology) {
+                // Оставляем встроенную интерактивную карту активной
+                fallbackMsg.classList.remove('hidden');
+                return;
+            }
+
+            // Удаляем схематические кружки и отрисовываем точные полигоны стран
+            mapGroup.select('#schematic-layer').remove();
+            mapGroup.select('#countries-layer').remove();
+
             const countriesGeo = topojson.feature(topology, topology.objects.countries).features;
 
-            mapGroup.append('g')
+            mapGroup.insert('g', '#micro-markers-layer')
                 .attr('id', 'countries-layer')
                 .selectAll('path')
                 .data(countriesGeo)
@@ -1121,25 +1288,40 @@
                 .append('path')
                 .attr('d', pathGenerator)
                 .attr('id', d => {
-                    const iso = String(d.id).padStart(3, '0');
-                    const asiaObj = ISO_TO_COUNTRY[iso];
-                    return asiaObj ? `poly-${asiaObj.id}` : `poly-ext-${iso}`;
+                    const normIso = normalizeIso(d.id);
+                    const asiaObj = ISO_TO_COUNTRY[normIso];
+                    return asiaObj ? `poly-${asiaObj.id}` : `poly-ext-${normIso || '0'}`;
                 })
                 .attr('class', d => {
-                    const iso = String(d.id).padStart(3, '0');
-                    return ISO_TO_COUNTRY[iso] ? 'country-path country-asia' : 'country-path country-context';
+                    const normIso = normalizeIso(d.id);
+                    return ISO_TO_COUNTRY[normIso] ? 'country-path country-asia' : 'country-path country-context';
                 })
                 .on('click', function(event, d) {
                     event.stopPropagation();
                     if (state.isDraggingMap) return;
-                    const iso = String(d.id).padStart(3, '0');
-                    const countryObj = ISO_TO_COUNTRY[iso];
+                    const normIso = normalizeIso(d.id);
+                    const countryObj = ISO_TO_COUNTRY[normIso];
                     if (countryObj) {
                         handleMapCountryClick(countryObj);
                     }
                 });
 
-            // Маркеры для 13 карликовых / островных государств
+            state.hasDetailedGeo = true;
+            applyZoomScaling(state.currentZoomK);
+            updateMapRegionStyles();
+            clearMapHighlights(true);
+            if (state.mapTarget && (state.mode === 'quiz_capitals')) {
+                highlightCountryState(state.mapTarget.id, 'highlight');
+            }
+        }
+
+        function renderMicroMarkersAndLabels() {
+            if (!mapGroup || !projection) return;
+
+            mapGroup.select('#micro-markers-layer').remove();
+            mapGroup.select('#labels-layer').remove();
+
+            // Маркеры для 13 карликовых / островных государств с увеличенной сенсорной зоной (r=14)
             const microCountries = ASIA_COUNTRIES.filter(c => c.micro);
             const markersGroup = mapGroup.append('g')
                 .attr('id', 'micro-markers-layer')
@@ -1159,6 +1341,11 @@
                     handleMapCountryClick(d);
                 });
 
+            // Невидимая зона нажатия 28x28px (r=14) для удобного тапа на iPhone/Android
+            markersGroup.append('circle')
+                .attr('class', 'micro-touch-area')
+                .attr('r', 14);
+
             markersGroup.append('circle')
                 .attr('class', 'micro-marker-bg')
                 .attr('r', 6.8);
@@ -1167,7 +1354,7 @@
                 .attr('class', 'micro-marker-dot')
                 .attr('r', 2.3);
 
-            // Подписи стран для режима «Обзор карты»
+            // Подписи стран
             mapGroup.append('g')
                 .attr('id', 'labels-layer')
                 .style('display', state.showMapLabels ? 'block' : 'none')
@@ -1178,13 +1365,65 @@
                 .attr('id', d => `label-${d.id}`)
                 .attr('class', 'map-label-text')
                 .attr('x', d => projection(d.coords)[0])
-                .attr('y', d => d.micro ? projection(d.coords)[1] - 9 : projection(d.coords)[1])
+                .attr('y', d => d.micro ? projection(d.coords)[1] - 10 : projection(d.coords)[1])
                 .style('font-size', '9px')
                 .text(d => d.country);
+        }
 
-            state.mapLoaded = true;
-            loader.classList.add('hidden');
-            updateMapRegionStyles();
+        function applyZoomScaling(k) {
+            if (!mapGroup) return;
+            mapGroup.selectAll('.country-path').style('stroke-width', `${0.65 / k}px`);
+            mapGroup.selectAll('.micro-touch-area')
+                .attr('r', Math.max(6, 14 / Math.pow(k, 0.65)));
+            mapGroup.selectAll('.micro-marker-bg')
+                .attr('r', Math.max(2.5, 6.8 / Math.pow(k, 0.65)))
+                .style('stroke-width', `${1 / k}px`);
+            mapGroup.selectAll('.micro-marker-dot')
+                .attr('r', Math.max(1, 2.3 / Math.pow(k, 0.65)));
+            mapGroup.selectAll('.map-label-text')
+                .style('font-size', `${Math.max(4, 10 / Math.pow(k, 0.55))}px`)
+                .style('stroke-width', `${2.2 / k}px`);
+        }
+
+        function setupMapResizeObserver() {
+            const wrapper = document.getElementById('map-wrapper');
+            if (!wrapper || typeof ResizeObserver === 'undefined') return;
+
+            if (mapResizeObserver) mapResizeObserver.disconnect();
+            mapResizeObserver = new ResizeObserver(() => {
+                handleMapResize();
+            });
+            mapResizeObserver.observe(wrapper);
+        }
+
+        function handleMapResize() {
+            if (!svg || !projection || !pathGenerator) return;
+            const wrapper = document.getElementById('map-wrapper');
+            if (!wrapper || wrapper.offsetParent === null) return;
+
+            const { width, height } = getSafeMapDimensions();
+            svg.attr('viewBox', `0 0 ${width} ${height}`);
+
+            const baseScale = Math.min(width, height) * 0.56;
+            projection
+                .scale(baseScale)
+                .translate([width / 2, height / 2]);
+
+            if (state.hasDetailedGeo) {
+                mapGroup.selectAll('.country-path').attr('d', pathGenerator);
+            } else {
+                renderBuiltInSchematicLayer();
+            }
+
+            mapGroup.selectAll('.micro-marker')
+                .attr('transform', d => {
+                    const [x, y] = projection(d.coords);
+                    return `translate(${x}, ${y})`;
+                });
+
+            mapGroup.selectAll('.map-label-text')
+                .attr('x', d => projection(d.coords)[0])
+                .attr('y', d => d.micro ? projection(d.coords)[1] - 10 : projection(d.coords)[1]);
         }
 
         function retryMapLoad() {
@@ -1206,9 +1445,7 @@
 
         function focusCountryOnMap(countryObj, zoomLevel = 4.0) {
             if (!state.mapLoaded || !svg || !projection) return;
-            const wrapper = document.getElementById('map-wrapper');
-            const width = wrapper.clientWidth || 760;
-            const height = wrapper.clientHeight || 420;
+            const { width, height } = getSafeMapDimensions();
 
             const [x, y] = projection(countryObj.coords);
             const transform = d3.zoomIdentity
@@ -1235,10 +1472,12 @@
             ASIA_COUNTRIES.forEach(c => {
                 const inRegion = state.selectedRegion === 'all' || c.region === state.selectedRegion;
                 const poly = d3.select(`#poly-${c.id}`);
+                const schem = d3.select(`#schem-${c.id}`);
                 const micro = d3.select(`#micro-${c.id}`);
                 const label = d3.select(`#label-${c.id}`);
 
                 if (!poly.empty()) poly.classed('country-dimmed', !inRegion);
+                if (!schem.empty()) schem.style('opacity', inRegion ? '1' : '0.25').style('pointer-events', inRegion ? 'all' : 'none');
                 if (!micro.empty()) micro.style('display', inRegion ? 'block' : 'none');
                 if (!label.empty()) label.style('display', inRegion ? 'block' : 'none');
             });
@@ -1250,6 +1489,7 @@
             ASIA_COUNTRIES.forEach(c => {
                 const isSolved = keepSolved && state.mapSolvedIds.has(c.id);
                 const poly = d3.select(`#poly-${c.id}`);
+                const schem = d3.select(`#schem-${c.id}`);
                 const micro = d3.select(`#micro-${c.id}`);
 
                 if (!poly.empty()) {
@@ -1257,6 +1497,12 @@
                         .classed('country-wrong', false)
                         .classed('country-highlight', false)
                         .classed('country-pulse', false);
+                }
+                if (!schem.empty()) {
+                    schem.classed('schematic-correct', isSolved)
+                         .classed('schematic-wrong', false)
+                         .classed('schematic-highlight', false)
+                         .classed('schematic-pulse', false);
                 }
                 if (!micro.empty()) {
                     micro.classed('micro-correct', isSolved)
@@ -1271,465 +1517,46 @@
          * ОЧЕРЕДЬ ВОПРОСОВ БЕЗ ЗАЦИКЛИВАНИЯ
          */
         function getNextFromQueue() {
-            const pool = getFilteredPool();
-            if (pool.length === 0) return null;
-
-            const validIds = new Set(pool.map(c => c.id));
-            state.questionQueue = state.questionQueue.filter(id => validIds.has(id));
-
-            if (state.questionQueue.length === 0) {
-                let freshIds = shuffleArray(pool.map(c => c.id));
-                if (freshIds.length > 1 && freshIds[0] === state.lastQuestionId) {
-                    const swapIdx = 1 + Math.floor(Math.random() * (freshIds.length - 1));
-                    [freshIds[0], freshIds[swapIdx]] = [freshIds[swapIdx], freshIds[0]];
-                }
-                state.questionQueue = freshIds;
-            }
-
-            const nextId = state.questionQueue.shift();
-            state.lastQuestionId = nextId;
-            return pool.find(c => c.id === nextId) || pool[0];
-        }
-
-        /**
-         * ЛОГИКА РЕЖИМОВ КАРТЫ
-         */
-        function nextMapQuestion() {
-            state.mapLock = false;
-            state.mapMisses = 0;
-            clearMapHighlights(true);
-
-            const pool = getFilteredPool();
-            document.getElementById('map-round-progress').textContent = `${state.mapSolvedIds.size} / ${pool.length}`;
-
-            // Если все страны региона найдены на карте — показываем экран завершения раунда с шерингом и MainButton
-            if (state.mapSolvedIds.size >= pool.length && pool.length > 0) {
-                showRoundCompleteScreen(
-                    'Карта региона пройдена!',
-                    `Вы нашли все ${pool.length} ${getPluralCountries(pool.length)} на карте Азии.`
-                );
-                return;
-            }
-
-            const target = getNextFromQueue();
-            state.mapTarget = target;
-            if (!target) return;
-
-            const flagEl = document.getElementById('map-target-flag');
-            const subEl = document.getElementById('map-prompt-subtitle');
-            const titleEl = document.getElementById('map-target-title');
-            const attemptBadge = document.getElementById('map-attempt-badge');
-            const feedbackPill = document.getElementById('map-feedback-pill');
-
-            attemptBadge.classList.add('hidden');
-            feedbackPill.textContent = 'Нажмите на страну на карте';
-            feedbackPill.className = 'font-medium text-slate-400 truncate';
-
-            if (state.mode === 'map_countries') {
-                flagEl.textContent = target.flag;
-                subEl.textContent = 'Найдите страну на карте';
-                titleEl.textContent = target.country;
-            } else {
-                flagEl.textContent = '🏛️';
-                subEl.textContent = 'Найдите страну со столицей';
-                titleEl.textContent = target.capital;
-            }
-        }
-
-        function skipMapQuestion() {
-            if (!state.mapTarget || state.mapLock) return;
-            hapticNotification('error');
-            const target = state.mapTarget;
-            
-            state.streak = 0;
-            state.totalAnswered++;
-            if (!state.mistakes.includes(target.id)) {
-                state.mistakes.push(target.id);
-            }
-            saveStateToStorage();
-            updateStatsUI();
-
-            highlightCountryState(target.id, 'highlight');
-            showMapToast(target.flag, `Это ${target.country} (${target.capital})`);
-            focusCountryOnMap(target, 3.2);
-
-            state.mapLock = true;
-            setTimeout(() => {
-                nextMapQuestion();
-            }, 1450);
-        }
-
-        function handleMapCountryClick(clickedCountry) {
-            if (state.mode === 'explore' || state.isPreviewingFromDirectory) {
-                hapticImpact('light');
-                clearMapHighlights(false);
-                highlightCountryState(clickedCountry.id, 'highlight');
-                showMapToast(clickedCountry.flag, `${clickedCountry.country} — столица ${clickedCountry.capital}`);
-                if (state.mode === 'explore') {
-                    document.getElementById('map-target-flag').textContent = clickedCountry.flag;
-                    document.getElementById('map-prompt-subtitle').textContent = clickedCountry.region;
-                    document.getElementById('map-target-title').textContent = `${clickedCountry.country} — ${clickedCountry.capital}`;
-                }
-                return;
-            }
-
-            if (['quiz_capitals', 'quiz_countries', 'mistakes'].includes(state.mode)) {
-                hapticImpact('light');
-                showMapToast(clickedCountry.flag, `${clickedCountry.country} — ${clickedCountry.capital}`);
-                return;
-            }
-
-            if (state.mapLock || !state.mapTarget) return;
-
-            if (state.selectedRegion !== 'all' && clickedCountry.region !== state.selectedRegion) {
-                hapticImpact('light');
-                showMapToast(clickedCountry.flag, `${clickedCountry.country} (другой регион)`);
-                return;
-            }
-
-            const target = state.mapTarget;
-            const isCorrect = clickedCountry.id === target.id;
-
-            if (isCorrect) {
-                hapticNotification('success');
-                state.mapLock = true;
-                state.totalAnswered++;
-                state.correctAnswered++;
-                state.sessionCorrect++;
-                state.streak++;
-                if (state.streak > state.bestStreak) state.bestStreak = state.streak;
-
-                if (!state.masteredIds.includes(target.id)) {
-                    state.masteredIds.push(target.id);
-                }
-
-                state.mapSolvedIds.add(target.id);
-                highlightCountryState(target.id, 'correct');
-
-                const feedbackPill = document.getElementById('map-feedback-pill');
-                feedbackPill.innerHTML = `<span class="text-accentEmerald font-bold">Верно!</span> ${target.country}`;
-                showMapToast(target.flag, `Верно: ${target.country} (${target.capital})`);
-
-                saveStateToStorage();
-                updateStatsUI();
-
-                setTimeout(() => {
-                    nextMapQuestion();
-                }, 850);
-            } else {
-                hapticNotification('error');
-                state.mapMisses++;
-                if (state.mapMisses === 1) {
-                    state.totalAnswered++;
-                    state.streak = 0;
-                    if (!state.mistakes.includes(target.id)) {
-                        state.mistakes.push(target.id);
-                    }
-                    saveStateToStorage();
-                    updateStatsUI();
-                }
-
-                highlightCountryState(clickedCountry.id, 'wrong');
-                showMapToast(clickedCountry.flag, `Это ${clickedCountry.country}`);
-
-                const attemptBadge = document.getElementById('map-attempt-badge');
-                attemptBadge.classList.remove('hidden');
-                attemptBadge.textContent = `Ошибок: ${state.mapMisses}`;
-
-                const feedbackPill = document.getElementById('map-feedback-pill');
-                feedbackPill.innerHTML = `<span class="text-accentRed font-semibold">Это ${clickedCountry.country}</span>`;
-
-                if (state.mapMisses >= 2) {
-                    highlightCountryState(target.id, 'pulse');
-                    feedbackPill.innerHTML = `<span class="text-amber-400 font-semibold">Подсказка на карте</span>`;
-                }
-            }
-        }
-
+// ... existing code ... -->
         function highlightCountryState(countryId, type) {
             const poly = d3.select(`#poly-${countryId}`);
+            const schem = d3.select(`#schem-${countryId}`);
             const micro = d3.select(`#micro-${countryId}`);
 
             if (type === 'correct') {
                 poly.classed('country-pulse', false).classed('country-wrong', false).classed('country-correct', true);
+                schem.classed('schematic-pulse', false).classed('schematic-wrong', false).classed('schematic-correct', true);
                 micro.classed('micro-pulse', false).classed('micro-wrong', false).classed('micro-correct', true);
             } else if (type === 'wrong') {
                 poly.classed('country-wrong', true);
+                schem.classed('schematic-wrong', true);
                 micro.classed('micro-wrong', true);
                 setTimeout(() => {
                     if (!state.mapSolvedIds.has(countryId)) {
                         poly.classed('country-wrong', false);
+                        schem.classed('schematic-wrong', false);
                         micro.classed('micro-wrong', false);
                     }
                 }, 850);
             } else if (type === 'pulse') {
                 poly.classed('country-pulse', true);
+                schem.classed('schematic-pulse', true);
                 micro.classed('micro-pulse', true);
             } else if (type === 'highlight') {
                 poly.classed('country-highlight', true);
+                schem.classed('schematic-highlight', true);
                 micro.classed('micro-highlight', true);
             }
         }
 
         function showMapToast(flag, text) {
-            const toast = document.getElementById('map-toast');
-            document.getElementById('map-toast-flag').textContent = flag;
-            document.getElementById('map-toast-text').textContent = text;
-
-            toast.classList.remove('opacity-0');
-            clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => {
-                toast.classList.add('opacity-0');
-            }, 2200);
-        }
-
-        /**
-         * ЭКРАН ЗАВЕРШЕНИЯ РАУНДА + СИНХРОНИЗАЦИЯ С TELEGRAM MAINBUTTON
-         */
-        function showRoundCompleteScreen(title, subtitle) {
-            document.getElementById('map-prompt-bar').classList.add('hidden');
-            document.getElementById('map-section').classList.add('hidden');
-            document.getElementById('quiz-view').classList.add('hidden');
-            document.getElementById('directory-view').classList.add('hidden');
-
-            const completeView = document.getElementById('round-complete-view');
-            completeView.classList.remove('hidden');
-
-            document.getElementById('complete-title').textContent = title;
-            document.getElementById('complete-subtitle').textContent = subtitle;
-            document.getElementById('complete-correct').textContent = state.sessionCorrect;
-            const acc = state.totalAnswered > 0 ? Math.round((state.correctAnswered / state.totalAnswered) * 100) : 100;
-            document.getElementById('complete-accuracy').textContent = `${acc}%`;
-            document.getElementById('complete-best').textContent = state.bestStreak;
-
-            // Включаем нативную кнопку Telegram MainButton «Начать заново»
-            setTelegramMainButton(true, 'Начать заново', () => {
-                restartCurrentRound();
-            }, '#38bdf8');
-        }
-
-        function restartCurrentRound() {
-            state.mapSolvedIds.clear();
-            state.sessionCount = 0;
-            state.sessionCorrect = 0;
-            state.questionQueue = [];
-            setTelegramMainButton(false);
-            switchMode(state.mode, false);
-        }
-
-        /**
-         * ФИЛЬТР ПО СУБРЕГИОНАМ
-         */
-        function renderRegionPills() {
-            const container = document.getElementById('region-pills');
-            container.innerHTML = '';
-
-            SUBREGIONS.forEach(reg => {
-                const isSelected = state.selectedRegion === reg.id;
-                const btn = document.createElement('button');
-                btn.textContent = reg.label;
-                btn.className = `px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-all border shrink-0 active:scale-95 ${
-                    isSelected 
-                        ? 'bg-accentSky/15 border-accentSky text-accentSky shadow-sm' 
-                        : 'bg-bgCard border-borderSubtle text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                }`;
-                btn.onclick = () => {
-                    hapticImpact('light');
-                    selectRegion(reg.id);
-                };
-                container.appendChild(btn);
-            });
-
-            updateRegionCountLabel();
-        }
-
-        function updateRegionCountLabel() {
-            const label = document.getElementById('region-count-label');
-            const pool = getFilteredPool();
-            if (state.mode === 'mistakes') {
-                label.textContent = `Ошибок в выборке: ${pool.length}`;
-            } else {
-                label.textContent = `${pool.length} ${getPluralCountries(pool.length)}`;
-            }
-        }
-
-        function selectRegion(regionId) {
-            state.selectedRegion = regionId;
-            state.mapSolvedIds.clear();
-            state.mapMisses = 0;
-            state.sessionCount = 0;
-            state.sessionCorrect = 0;
-            state.questionQueue = [];
-            setTelegramMainButton(false);
-            renderRegionPills();
-            updateMapRegionStyles();
-
-            if (state.mode === 'directory') {
-                renderDirectory();
-            } else if (state.mode === 'explore') {
-                clearMapHighlights(false);
-            } else if (state.mode === 'map_countries' || state.mode === 'map_capitals') {
-                switchMode(state.mode, false);
-            } else {
-                switchMode(state.mode, false);
-            }
-        }
-
-        function getFilteredPool() {
-            let base = ASIA_COUNTRIES;
-            if (state.selectedRegion !== 'all') {
-                base = base.filter(item => item.region === state.selectedRegion);
-            }
-            if (state.mode === 'mistakes') {
-                base = base.filter(item => state.mistakes.includes(item.id));
-            }
-            return base;
-        }
-
-        /**
-         * НАВИГАЦИЯ ПО НИЖНЕЙ ПАНЕЛИ TMA (BOTTOM TAB BAR) И ПОДРЕЖИМАМ
-         */
-        function selectPrimaryTab(tabName, pushHistory = true) {
-            hapticImpact('light');
-            state.primaryTab = tabName;
-
-            document.querySelectorAll('.bnav-item').forEach(btn => {
-                btn.classList.remove('text-accentSky');
-                btn.classList.add('text-slate-400');
-            });
-            const activeNav = document.getElementById(`bnav-${tabName}`);
-            if (activeNav) {
-                activeNav.classList.remove('text-slate-400');
-                activeNav.classList.add('text-accentSky');
-            }
-
-            if (tabName === 'map') {
-                switchMode(state.lastMapSubmode, pushHistory);
-            } else if (tabName === 'quiz') {
-                switchMode(state.lastQuizSubmode, pushHistory);
-            } else if (tabName === 'mistakes') {
-                switchMode('mistakes', pushHistory);
-            } else if (tabName === 'atlas') {
-                switchMode('directory', pushHistory);
-            }
-        }
-
-        function renderSubmodeSwitcher() {
-            const box = document.getElementById('submode-switcher');
-            box.innerHTML = '';
-
-            if (state.primaryTab === 'map') {
-                box.classList.remove('hidden');
-                const items = [
-                    { id: 'map_countries', label: 'Страны на карте' },
-                    { id: 'map_capitals', label: 'Столицы на карте' },
-                    { id: 'explore', label: 'Обзор карты' }
-                ];
-                items.forEach(item => {
-                    const active = state.mode === item.id;
-                    const btn = document.createElement('button');
-                    btn.textContent = item.label;
-                    btn.className = `flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all active:scale-95 ${
-                        active ? 'bg-bgCard text-accentSky border border-accentSky/40 shadow-sm' : 'text-slate-400 hover:text-white'
-                    }`;
-                    btn.onclick = () => {
-                        hapticImpact('light');
-                        switchMode(item.id);
-                    };
-                    box.appendChild(btn);
-                });
-            } else if (state.primaryTab === 'quiz') {
-                box.classList.remove('hidden');
-                const items = [
-                    { id: 'quiz_capitals', label: 'Угадай столицу (+карта)' },
-                    { id: 'quiz_countries', label: 'Угадай страну' }
-                ];
-                items.forEach(item => {
-                    const active = state.mode === item.id;
-                    const btn = document.createElement('button');
-                    btn.textContent = item.label;
-                    btn.className = `flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all active:scale-95 ${
-                        active ? 'bg-bgCard text-accentSky border border-accentSky/40 shadow-sm' : 'text-slate-400 hover:text-white'
-                    }`;
-                    btn.onclick = () => {
-                        hapticImpact('light');
-                        switchMode(item.id);
-                    };
-                    box.appendChild(btn);
-                });
-            } else {
-                box.classList.add('hidden');
-            }
-        }
-
-        function switchMode(newMode, pushHistory = true) {
-            if (pushHistory && state.mode && state.mode !== newMode) {
-                state.navigationHistory.push({ mode: state.mode });
-                if (state.navigationHistory.length > 10) state.navigationHistory.shift();
-            }
-
-            state.mode = newMode;
-            if (['map_countries', 'map_capitals', 'explore'].includes(newMode)) {
-                state.primaryTab = 'map';
-                state.lastMapSubmode = newMode;
-            } else if (['quiz_capitals', 'quiz_countries'].includes(newMode)) {
-                state.primaryTab = 'quiz';
-                state.lastQuizSubmode = newMode;
-            } else if (newMode === 'mistakes') {
-                state.primaryTab = 'mistakes';
-            } else if (newMode === 'directory') {
-                state.primaryTab = 'atlas';
-            }
-
-            // Синхронизируем активную иконку Bottom Tab Bar
-            document.querySelectorAll('.bnav-item').forEach(btn => {
-                btn.classList.remove('text-accentSky');
-                btn.classList.add('text-slate-400');
-            });
-            const activeNav = document.getElementById(`bnav-${state.primaryTab}`);
-            if (activeNav) {
-                activeNav.classList.remove('text-slate-400');
-                activeNav.classList.add('text-accentSky');
-            }
-
-            renderSubmodeSwitcher();
-
-            state.sessionCount = 0;
-            state.sessionCorrect = 0;
-            state.questionQueue = [];
-            state.mapMisses = 0;
-            state.isPreviewingFromDirectory = false;
-            setTelegramMainButton(false);
-
-            document.getElementById('directory-preview-banner').classList.add('hidden');
-            document.getElementById('round-complete-view').classList.add('hidden');
-
-            const mapPromptBar = document.getElementById('map-prompt-bar');
-            const mapSection = document.getElementById('map-section');
-            const mapWrapper = document.getElementById('map-wrapper');
-            const quizView = document.getElementById('quiz-view');
-            const dirView = document.getElementById('directory-view');
-            const skipBtn = document.getElementById('map-skip-btn');
-            const toggleLabelsBtn = document.getElementById('toggle-labels-btn');
-
-            updateRegionCountLabel();
-            clearMapHighlights(false);
-            updateMapRegionStyles();
-            updateTelegramBackButton();
-
-            if (state.mapLoaded) {
-                d3.select('#labels-layer').style('display', (newMode === 'explore' && state.showMapLabels) ? 'block' : 'none');
-            }
-
-            if (newMode === 'map_countries' || newMode === 'map_capitals') {
-                mapPromptBar.classList.remove('hidden');
-                skipBtn.classList.remove('hidden');
-                toggleLabelsBtn.classList.add('hidden');
+// ... existing code ... -->
                 mapSection.classList.remove('hidden');
                 mapWrapper.classList.remove('h-[180px]', 'sm:h-[210px]');
                 mapWrapper.classList.add('h-[340px]', 'sm:h-[440px]');
                 quizView.classList.add('hidden');
                 dirView.classList.add('hidden');
+                handleMapResize();
                 nextMapQuestion();
             } else if (newMode === 'explore') {
                 mapPromptBar.classList.remove('hidden');
@@ -1747,6 +1574,7 @@
                 mapWrapper.classList.add('h-[340px]', 'sm:h-[440px]');
                 quizView.classList.add('hidden');
                 dirView.classList.add('hidden');
+                handleMapResize();
             } else if (newMode === 'quiz_capitals') {
                 mapPromptBar.classList.add('hidden');
                 mapSection.classList.remove('hidden');
@@ -1755,449 +1583,45 @@
                 dirView.classList.add('hidden');
                 quizView.classList.remove('hidden');
                 quizView.classList.add('flex');
+                handleMapResize();
                 generateQuizQuestion();
             } else if (newMode === 'quiz_countries' || newMode === 'mistakes') {
-                mapPromptBar.classList.add('hidden');
-                mapSection.classList.add('hidden');
-                dirView.classList.add('hidden');
-                quizView.classList.remove('hidden');
-                quizView.classList.add('flex');
-                generateQuizQuestion();
-            } else if (newMode === 'directory') {
-                mapPromptBar.classList.add('hidden');
-                mapSection.classList.add('hidden');
-                quizView.classList.add('hidden');
-                dirView.classList.remove('hidden');
-                dirView.classList.add('flex');
-                renderDirectory();
-            }
-        }
-
-        /**
-         * ГЕНЕРАЦИЯ ТЕСТОВОГО ВОПРОСА (4 ВАРИАНТА)
-         */
-        function generateQuizQuestion() {
-            setTelegramMainButton(false);
-            const pool = getFilteredPool();
-            const emptyState = document.getElementById('empty-mistakes-state');
-            const activeContainer = document.getElementById('active-question-container');
-
-            if (state.mode === 'mistakes' && pool.length === 0) {
-                emptyState.classList.remove('hidden');
-                activeContainer.classList.add('hidden');
-                const titleEl = document.getElementById('empty-mistakes-title');
-                const descEl = document.getElementById('empty-mistakes-desc');
-                if (state.mistakes.length === 0) {
-                    titleEl.textContent = 'Все ошибки исправлены!';
-                    descEl.textContent = 'Отличная работа! В списке ошибок больше не осталось стран. Продолжайте тренировку на карте или в тестах.';
-                } else {
-                    titleEl.textContent = 'В этом субрегионе ошибок нет';
-                    descEl.textContent = `У вас осталось ${state.mistakes.length} ${getPluralCountries(state.mistakes.length)} в других субрегионах. Выберите «Вся Азия (48)» выше.`;
-                }
-                return;
-            } else {
-                emptyState.classList.add('hidden');
-                activeContainer.classList.remove('hidden');
-            }
-
-            const target = getNextFromQueue();
-            if (!target) return;
-
-            state.isQuizAnswered = false;
-            state.sessionCount++;
-
-            let askType = state.mode === 'quiz_countries' ? 'countries' : 'capitals';
-            if (state.mode === 'mistakes') {
-                askType = Math.random() > 0.5 ? 'capitals' : 'countries';
-            }
-
-            const distractors = shuffleArray(ASIA_COUNTRIES.filter(c => c.id !== target.id)).slice(0, 3);
-            const options = shuffleArray([target, ...distractors]);
-
-            state.currentQuiz = { target, askType, options };
-
-            if (state.mode === 'quiz_capitals' && state.mapLoaded) {
-                clearMapHighlights(false);
-                highlightCountryState(target.id, 'highlight');
-                focusCountryOnMap(target, 3.0);
-            }
-
-            renderQuizUI();
-        }
-
-        function renderQuizUI() {
-            const { target, askType, options } = state.currentQuiz;
-            const poolSize = Math.max(1, getFilteredPool().length);
-
-            const modeLabel = document.getElementById('quiz-mode-label');
-            const promptLabel = document.getElementById('question-prompt');
-            const targetHeading = document.getElementById('question-target');
-            const flagEl = document.getElementById('question-flag');
-            const subregionBadge = document.getElementById('question-subregion');
-            const mistakeTag = document.getElementById('mistake-tag');
-
-            subregionBadge.textContent = target.region;
-
-            if (askType === 'capitals') {
-                modeLabel.textContent = state.mode === 'mistakes' ? 'Умное повторение • Столица' : 'Угадайте столицу';
-                promptLabel.textContent = 'Страна';
-                flagEl.textContent = target.flag;
-                targetHeading.textContent = target.country;
-            } else {
-                modeLabel.textContent = state.mode === 'mistakes' ? 'Умное повторение • Страна' : 'Угадайте страну';
-                promptLabel.textContent = 'Столица';
-                flagEl.textContent = '🏛️';
-                targetHeading.textContent = target.capital;
-            }
-
-            if (state.mistakes.includes(target.id)) {
-                mistakeTag.classList.remove('hidden');
-            } else {
-                mistakeTag.classList.add('hidden');
-            }
-
-            const currentInRound = ((state.sessionCount - 1) % poolSize) + 1;
-            const progressPercent = Math.min(100, (currentInRound / poolSize) * 100);
-            document.getElementById('session-progress-bar').style.width = `${progressPercent}%`;
-            document.getElementById('session-progress-text').textContent = `${currentInRound} / ${poolSize}`;
-
-            const feedback = document.getElementById('feedback-message');
-            feedback.textContent = 'Выберите правильный вариант';
-            feedback.className = 'text-xs sm:text-sm font-medium text-slate-400 break-words';
-            document.getElementById('next-btn').classList.add('hidden');
-
-            const grid = document.getElementById('options-grid');
-            grid.innerHTML = '';
-
-            options.forEach((opt, index) => {
-                const btn = document.createElement('button');
-                btn.id = `opt-btn-${opt.id}`;
-                btn.className = 'option-btn w-full text-left bg-bgCard hover:bg-bgCardHover border border-borderSubtle hover:border-accentSky/70 rounded-xl p-3 transition-all duration-150 flex items-center gap-3 group active:scale-[0.98] min-w-0';
-                
-                const letter = ['A', 'B', 'C', 'D'][index];
-                const answerText = askType === 'capitals' ? opt.capital : `${opt.flag} ${opt.country}`;
-
-                btn.innerHTML = `
-                    <span class="w-7 h-7 rounded-lg bg-[#0a0d12] border border-borderSubtle group-hover:border-accentSky/50 text-xs font-bold text-slate-400 group-hover:text-accentSky flex items-center justify-center shrink-0 transition-colors">
-                        ${letter}
-                    </span>
-                    <span class="text-sm font-semibold text-slate-100 leading-snug break-words min-w-0">
-                        ${answerText}
-                    </span>
-                `;
-
-                btn.onclick = () => handleQuizAnswer(opt.id);
-                grid.appendChild(btn);
-            });
-        }
-
-        function handleQuizAnswer(selectedId) {
-            if (state.isQuizAnswered) return;
-            state.isQuizAnswered = true;
-
-            const { target, askType } = state.currentQuiz;
-            const isCorrect = selectedId === target.id;
-            state.totalAnswered++;
-
-            const selectedBtn = document.getElementById(`opt-btn-${selectedId}`);
-            const correctBtn = document.getElementById(`opt-btn-${target.id}`);
-            const feedback = document.getElementById('feedback-message');
-
-            document.querySelectorAll('.option-btn').forEach(btn => {
-                btn.classList.remove('hover:bg-bgCardHover', 'hover:border-accentSky/70');
-                btn.style.cursor = 'default';
-            });
-
-            if (isCorrect) {
-                hapticNotification('success');
-                state.correctAnswered++;
-                state.sessionCorrect++;
-                state.streak++;
-                if (state.streak > state.bestStreak) state.bestStreak = state.streak;
-
-                if (!state.masteredIds.includes(target.id)) {
-                    state.masteredIds.push(target.id);
-                }
-
-                selectedBtn.classList.add('answer-correct');
-                feedback.innerHTML = `<span class="text-accentEmerald font-semibold">Верно!</span> ${target.flag} ${target.country} — ${target.capital}`;
-
-                if (state.mode === 'quiz_capitals' && state.mapLoaded) {
-                    highlightCountryState(target.id, 'correct');
-                }
-
-                if (state.mode === 'mistakes') {
-                    state.mistakes = state.mistakes.filter(id => id !== target.id);
-                    updateRegionCountLabel();
-                }
-            } else {
-                hapticNotification('error');
-                state.streak = 0;
-                selectedBtn.classList.add('answer-wrong');
-                correctBtn.classList.add('answer-correct');
-
-                const rightAnswerText = askType === 'capitals' ? target.capital : `${target.flag} ${target.country}`;
-                feedback.innerHTML = `<span class="text-accentRed font-semibold">Ошибка.</span> Правильно: <span class="text-white font-semibold">${rightAnswerText}</span>`;
-
-                if (!state.mistakes.includes(target.id)) {
-                    state.mistakes.push(target.id);
-                }
-            }
-
+// ... existing code ... -->
             saveStateToStorage();
             updateStatsUI();
 
-            // Активируем нативную Telegram MainButton «Дальше →» и оставляем HTML-фолбэк для браузера
+            // Активируем нативную Telegram MainButton «Дальше →» и оставляем экранную кнопку для удобства и фолбэка
             setTelegramMainButton(true, 'Дальше →', () => {
                 nextQuizQuestion();
             }, '#10b981');
 
-            if (!isTelegramEnv) {
-                const nextBtn = document.getElementById('next-btn');
-                nextBtn.classList.remove('hidden');
-            }
+            const nextBtn = document.getElementById('next-btn');
+            nextBtn.classList.remove('hidden');
         }
 
         function nextQuizQuestion() {
-            const poolSize = getFilteredPool().length;
-            if (state.mode !== 'mistakes' && poolSize > 0 && state.sessionCount >= poolSize) {
-                showRoundCompleteScreen(
-                    'Тест завершен!',
-                    `Вы ответили на все ${poolSize} ${getPluralCountries(poolSize)} выбранного региона.`
-                );
-                return;
-            }
-            generateQuizQuestion();
-        }
-
-        /**
-         * АТЛАС / СПРАВОЧНИК И ПРОСМОТР НА КАРТЕ
-         */
-        function renderDirectory() {
-            const listContainer = document.getElementById('directory-list');
-            const searchInput = document.getElementById('directory-search');
-            const clearBtn = document.getElementById('clear-search-btn');
-            const query = searchInput.value.trim().toLowerCase();
-
-            clearBtn.classList.toggle('hidden', query.length === 0);
-
-            let items = ASIA_COUNTRIES;
-            if (state.selectedRegion !== 'all') {
-                items = items.filter(c => c.region === state.selectedRegion);
-            }
-            if (query) {
-                items = items.filter(c => 
-                    c.country.toLowerCase().includes(query) || 
-                    c.capital.toLowerCase().includes(query) ||
-                    c.region.toLowerCase().includes(query)
-                );
-            }
-
-            items = [...items].sort((a, b) => a.country.localeCompare(b.country, 'ru'));
-            listContainer.innerHTML = '';
-
-            if (items.length === 0) {
-                listContainer.innerHTML = `
-                    <div class="col-span-full bg-bgCard border border-borderSubtle rounded-xl p-8 text-center text-sm text-slate-400">
-                        По запросу «${escapeHTML(searchInput.value)}» ничего не найдено.
-                    </div>
-                `;
-                return;
-            }
-
-            items.forEach(item => {
-                const hasMistake = state.mistakes.includes(item.id);
-                const isMastered = state.masteredIds.includes(item.id);
-                const card = document.createElement('div');
-                card.className = 'bg-bgCard border border-borderSubtle hover:border-slate-700 rounded-xl p-3 flex items-center justify-between gap-2.5 transition-colors min-w-0';
-                
-                card.innerHTML = `
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="text-2xl shrink-0">${item.flag}</span>
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-1.5">
-                                <h3 class="text-sm font-bold text-white truncate">${item.country}</h3>
-                                ${isMastered ? '<span class="w-1.5 h-1.5 rounded-full bg-accentEmerald shrink-0" title="Изучено"></span>' : ''}
-                                ${hasMistake ? '<span class="w-1.5 h-1.5 rounded-full bg-accentRed shrink-0" title="Есть в списке ошибок"></span>' : ''}
-                            </div>
-                            <p class="text-xs text-accentSky font-medium break-words">${item.capital}</p>
-                            <p class="text-[10px] text-slate-500 mt-0.5 truncate">${item.region}</p>
-                        </div>
-                    </div>
-                    <button onclick="showCountryFromDirectory('${item.id}')" class="px-2.5 py-1.5 rounded-lg bg-[#0a0d12] hover:bg-accentSky/15 border border-borderSubtle hover:border-accentSky/50 text-[11px] font-semibold text-accentSky transition-colors shrink-0 flex items-center gap-1 active:scale-95" title="Показать на карте">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                        </svg>
-                        <span>Карта</span>
-                    </button>
-                `;
-                listContainer.appendChild(card);
-            });
-        }
-
-        function showCountryFromDirectory(countryId) {
-            hapticImpact('light');
-            const countryObj = ASIA_COUNTRIES.find(c => c.id === countryId);
-            if (!countryObj) return;
-
-            state.isPreviewingFromDirectory = true;
-            updateTelegramBackButton();
-
-            const mapSection = document.getElementById('map-section');
-            const mapWrapper = document.getElementById('map-wrapper');
-            const dirView = document.getElementById('directory-view');
-            const previewBanner = document.getElementById('directory-preview-banner');
-
+// ... existing code ... -->
             dirView.classList.add('hidden');
             mapSection.classList.remove('hidden');
             mapWrapper.classList.remove('h-[180px]', 'sm:h-[210px]');
             mapWrapper.classList.add('h-[340px]', 'sm:h-[440px]');
+            handleMapResize();
 
             previewBanner.classList.remove('hidden');
             document.getElementById('preview-flag').textContent = countryObj.flag;
-            document.getElementById('preview-country').textContent = `${countryObj.country} (${countryObj.region})`;
-            document.getElementById('preview-capital').textContent = `Столица: ${countryObj.capital}`;
-
-            clearMapHighlights(false);
-            if (state.mapLoaded) {
-                d3.select('#labels-layer').style('display', 'block');
-                ASIA_COUNTRIES.forEach(c => {
-                    d3.select(`#poly-${c.id}`).classed('country-dimmed', false);
-                    d3.select(`#micro-${c.id}`).style('display', 'block');
-                    d3.select(`#label-${c.id}`).style('display', 'block');
-                });
-            }
-
-            highlightCountryState(countryObj.id, 'highlight');
-            focusCountryOnMap(countryObj, 4.2);
-        }
-
-        function closeMapPreview() {
-            state.isPreviewingFromDirectory = false;
-            updateTelegramBackButton();
-            document.getElementById('directory-preview-banner').classList.add('hidden');
-            document.getElementById('map-section').classList.add('hidden');
-            document.getElementById('directory-view').classList.remove('hidden');
-            if (state.mapLoaded) {
-                d3.select('#labels-layer').style('display', 'none');
-            }
-            updateMapRegionStyles();
-        }
-
-        function clearSearch() {
-            hapticImpact('light');
-            const searchInput = document.getElementById('directory-search');
-            searchInput.value = '';
-            renderDirectory();
-            searchInput.focus();
-        }
-
-        /**
-         * СТАТИСТИКА, МОДАЛЬНЫЕ ОКНА И СБРОС
-         */
-        function updateStatsUI() {
-            document.getElementById('stat-score').textContent = state.correctAnswered;
-            document.getElementById('stat-streak').textContent = state.streak;
-
-            const accuracyEl = document.getElementById('stat-accuracy');
-            let pctText = '—';
-            if (state.totalAnswered > 0) {
-                const pct = Math.round((state.correctAnswered / state.totalAnswered) * 100);
-                pctText = `${pct}%`;
-            }
-            accuracyEl.textContent = pctText;
-
-            const badge = document.getElementById('mistakes-badge');
-            badge.textContent = state.mistakes.length;
-            badge.classList.toggle('hidden', state.mistakes.length === 0);
-
-            // Обновляем данные в модальном окне статистики
-            document.getElementById('modal-stat-correct').textContent = `${state.correctAnswered} / ${state.totalAnswered}`;
-            document.getElementById('modal-stat-accuracy').textContent = pctText;
-            document.getElementById('modal-stat-best').textContent = state.bestStreak;
-            document.getElementById('modal-stat-mastered').textContent = `${state.masteredIds.length} / 48`;
-        }
-
-        function openStatsModal() {
-            hapticImpact('light');
-            updateStatsUI();
-            document.getElementById('stats-modal').classList.remove('hidden');
-            if (tg && tg.BackButton) tg.BackButton.show();
-        }
-
-        function closeStatsModal() {
-            document.getElementById('stats-modal').classList.add('hidden');
-            updateTelegramBackButton();
-        }
-
-        function openResetModal() {
-            hapticImpact('light');
-            closeStatsModal();
-            document.getElementById('reset-modal').classList.remove('hidden');
-            if (tg && tg.BackButton) tg.BackButton.show();
-        }
-
-        function closeResetModal() {
-            document.getElementById('reset-modal').classList.add('hidden');
-            updateTelegramBackButton();
-        }
-
-        function confirmResetStats() {
-            hapticNotification('warning');
-            state.streak = 0;
-            state.bestStreak = 0;
-            state.totalAnswered = 0;
-            state.correctAnswered = 0;
-            state.mistakes = [];
-            state.masteredIds = [];
-            state.mapSolvedIds.clear();
-            state.questionQueue = [];
-            saveStateToStorage();
-            updateStatsUI();
-            updateRegionCountLabel();
-            closeResetModal();
-
-            if (state.mode === 'directory') {
-                renderDirectory();
-            } else if (state.mode === 'explore') {
-                clearMapHighlights(false);
-            } else if (state.mode === 'map_countries' || state.mode === 'map_capitals') {
-                nextMapQuestion();
-            } else {
-                generateQuizQuestion();
-            }
-        }
-
-        document.addEventListener('keydown', (e) => {
-            if (!['quiz_capitals', 'quiz_countries', 'mistakes'].includes(state.mode)) return;
-            if (!document.getElementById('reset-modal').classList.contains('hidden')) return;
-            if (!document.getElementById('stats-modal').classList.contains('hidden')) return;
-
-            if (!state.isQuizAnswered && ['1', '2', '3', '4'].includes(e.key)) {
-                const idx = parseInt(e.key, 10) - 1;
-                if (state.currentQuiz && state.currentQuiz.options[idx]) {
-                    handleQuizAnswer(state.currentQuiz.options[idx].id);
-                }
-            } else if (state.isQuizAnswered && (e.key === 'Enter' || e.key === ' ')) {
-                e.preventDefault();
-                nextQuizQuestion();
-            }
-        });
-
-        function shuffleArray(arr) {
-            const copy = [...arr];
-            for (let i = copy.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [copy[i], copy[j]] = [copy[j], copy[i]];
-            }
-            return copy;
-        }
-
+// ... existing code ... -->
         function escapeHTML(str) {
             return str.replace(/[&<>"']/g, m => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             })[m]);
+        }
+
+        function getPluralCountries(n) {
+            const mod10 = n % 10;
+            const mod100 = n % 100;
+            if (mod10 === 1 && mod100 !== 11) return 'страна';
+            if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'страны';
+            return 'стран';
         }
 
         window.addEventListener('DOMContentLoaded', initApp);
