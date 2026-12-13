@@ -1,0 +1,2206 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Азия: Карта и Столицы — Telegram Mini App</title>
+    <!-- Telegram WebApp SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- D3.js v7 & TopoJSON Client v3 -->
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+    <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+    <!-- Шрифт Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        bgMain: '#0a0d12',
+                        bgCard: '#131822',
+                        bgCardHover: '#19202e',
+                        bgBottom: '#111620',
+                        borderSubtle: '#20293a',
+                        accentSky: '#38bdf8',
+                        accentEmerald: '#10b981',
+                        accentRed: '#f43f5e',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+            --app-height: var(--tg-viewport-stable-height, 100dvh);
+        }
+
+        html, body {
+            background-color: #0a0d12;
+            color: #f1f5f9;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            user-select: none;
+            overscroll-behavior-y: none;
+            overflow-x: hidden;
+            min-height: var(--app-height);
+        }
+
+        input {
+            -webkit-user-select: text;
+            user-select: text;
+        }
+
+        /* Учет safe-area для верхней шапки и нижней навигации TMA */
+        .tma-header {
+            padding-top: max(10px, var(--safe-top));
+        }
+
+        .tma-bottom-bar {
+            padding-bottom: max(8px, var(--safe-bottom));
+        }
+
+        .tma-main-content {
+            padding-bottom: calc(76px + var(--safe-bottom));
+        }
+
+        /* Кастомный скроллбар */
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: #0a0d12; }
+        ::-webkit-scrollbar-thumb { background: #20293a; border-radius: 3px; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Стили векторной карты D3 */
+        #map-wrapper {
+            background: radial-gradient(circle at 50% 45%, #111827 0%, #07090d 100%);
+            touch-action: none;
+            user-select: none;
+        }
+
+        .country-path {
+            stroke: #0a0d12;
+            stroke-width: 0.65px;
+            stroke-linejoin: round;
+            transition: fill 0.18s ease, opacity 0.22s ease;
+        }
+
+        .country-context {
+            fill: #0f141e;
+            stroke: #182030;
+            pointer-events: none;
+        }
+
+        .country-asia {
+            fill: #1e293b;
+            cursor: pointer;
+        }
+        .country-asia:hover {
+            fill: #2d3e57;
+        }
+
+        .country-dimmed {
+            fill: #131926;
+            opacity: 0.42;
+            pointer-events: none;
+        }
+
+        .country-correct {
+            fill: #10b981 !important;
+            stroke: #064e3b !important;
+        }
+        .country-wrong {
+            fill: #f43f5e !important;
+        }
+        .country-highlight {
+            fill: #38bdf8 !important;
+            stroke: #bae6fd !important;
+            stroke-width: 1px !important;
+        }
+
+        /* Маркеры для 13 карликовых / островных государств */
+        .micro-marker {
+            cursor: pointer;
+        }
+        .micro-marker-bg {
+            fill: rgba(56, 189, 248, 0.24);
+            stroke: #38bdf8;
+            stroke-width: 1px;
+            transition: fill 0.18s ease, stroke 0.18s ease;
+        }
+        .micro-marker-dot {
+            fill: #e0f2fe;
+            pointer-events: none;
+        }
+        .micro-correct .micro-marker-bg {
+            fill: rgba(16, 185, 129, 0.35) !important;
+            stroke: #10b981 !important;
+        }
+        .micro-correct .micro-marker-dot {
+            fill: #10b981 !important;
+        }
+        .micro-wrong .micro-marker-bg {
+            fill: rgba(244, 63, 94, 0.38) !important;
+            stroke: #f43f5e !important;
+        }
+        .micro-wrong .micro-marker-dot {
+            fill: #f43f5e !important;
+        }
+        .micro-highlight .micro-marker-bg {
+            fill: rgba(56, 189, 248, 0.52) !important;
+            stroke: #38bdf8 !important;
+        }
+
+        /* Подписи стран в режиме свободного обзора */
+        .map-label-text {
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            fill: #cbd5e1;
+            text-anchor: middle;
+            dominant-baseline: central;
+            pointer-events: none;
+            paint-order: stroke;
+            stroke: #0a0d12;
+            stroke-width: 2.5px;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        /* Пульсирующая подсказка после 2 промахов */
+        @keyframes pulseTarget {
+            0%, 100% { fill: #38bdf8; opacity: 1; }
+            50% { fill: #fbbf24; opacity: 0.65; }
+        }
+        .country-pulse {
+            animation: pulseTarget 1s infinite ease-in-out !important;
+        }
+        .micro-pulse .micro-marker-bg {
+            animation: pulseTarget 1s infinite ease-in-out !important;
+        }
+
+        /* Анимации кнопок в тестах */
+        @keyframes pulseEmerald {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.012); }
+            100% { transform: scale(1); }
+        }
+        @keyframes shakeRed {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            75% { transform: translateX(4px); }
+        }
+
+        .answer-correct {
+            background-color: rgba(16, 185, 129, 0.16) !important;
+            border-color: #10b981 !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 18px rgba(16, 185, 129, 0.22);
+            animation: pulseEmerald 0.3s ease;
+        }
+
+        .answer-wrong {
+            background-color: rgba(244, 63, 94, 0.16) !important;
+            border-color: #f43f5e !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 18px rgba(244, 63, 94, 0.22);
+            animation: shakeRed 0.3s ease;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="flex flex-col selection:bg-accentSky selection:text-bgMain">
+
+    <!-- Верхняя шапка Telegram Mini App -->
+    <header class="tma-header sticky top-0 z-30 bg-[#0a0d12]/95 backdrop-blur-md border-b border-borderSubtle">
+        <div class="max-w-3xl mx-auto px-3 pb-2.5">
+            <!-- Персонализированный профиль игрока + кнопка статистики -->
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <!-- Аватар Telegram (фото или градиентные инициалы) -->
+                    <div id="tg-avatar-box" class="w-9 h-9 rounded-full bg-gradient-to-br from-accentSky to-blue-600 flex items-center justify-center text-bgMain font-extrabold text-xs tracking-tight shadow-md shadow-accentSky/20 shrink-0 overflow-hidden border border-accentSky/30">
+                        <span id="tg-avatar-initials">AS</span>
+                        <img id="tg-avatar-img" src="" alt="" class="hidden w-full h-full object-cover" onerror="this.classList.add('hidden'); document.getElementById('tg-avatar-initials').classList.remove('hidden');">
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <h1 id="tg-user-name" class="text-sm font-bold tracking-tight text-white leading-none truncate">Азия: Карта и Столицы</h1>
+                            <span id="cloud-sync-dot" class="w-1.5 h-1.5 rounded-full bg-accentEmerald shrink-0" title="Прогресс синхронизирован"></span>
+                        </div>
+                        <p id="tg-user-subtitle" class="text-[11px] text-slate-400 mt-1 font-medium truncate">48 стран • Географический тренажер</p>
+                    </div>
+                </div>
+
+                <!-- Компактные плашки статистики + кнопка открытия модалки статистики/шеринга -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="openStatsModal()" class="bg-bgCard hover:bg-bgCardHover border border-borderSubtle rounded-xl px-2.5 py-1.5 flex items-center gap-2 transition-colors active:scale-95" title="Статистика и поделиться">
+                        <div class="flex items-center gap-1 text-xs">
+                            <span class="text-accentEmerald font-bold" id="stat-score">0</span>
+                            <span class="text-slate-600">/</span>
+                            <span class="text-slate-300 font-semibold" id="stat-accuracy">—</span>
+                        </div>
+                        <div class="h-3 w-[1px] bg-borderSubtle"></div>
+                        <div class="flex items-center gap-1 text-xs">
+                            <span class="text-amber-400 text-[11px]">🔥</span>
+                            <span class="text-white font-bold" id="stat-streak">0</span>
+                        </div>
+                        <svg class="w-3.5 h-3.5 text-accentSky ml-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Подрежимы для вкладок «Карта» и «Тест» -->
+            <div id="submode-switcher" class="mt-2.5 flex gap-1.5 bg-[#07090d] p-1 rounded-xl border border-borderSubtle"></div>
+        </div>
+    </header>
+
+    <!-- Основной контейнер приложения -->
+    <main class="tma-main-content flex-1 max-w-3xl w-full mx-auto px-3 pt-2.5 flex flex-col">
+
+        <!-- Фильтр по субрегионам -->
+        <div class="mb-2.5">
+            <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-500">Субрегион Азии</span>
+                <span id="region-count-label" class="text-[11px] font-semibold text-accentSky">48 стран</span>
+            </div>
+            <div id="region-pills" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+        </div>
+
+        <!-- ПЛАШКА ЗАДАНИЯ ДЛЯ РЕЖИМОВ КАРТЫ И ОБЗОРА -->
+        <div id="map-prompt-bar" class="hidden bg-bgCard border border-borderSubtle rounded-2xl p-3 mb-2.5 flex flex-col gap-2 shadow-lg fade-in">
+            <div class="flex items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span id="map-target-flag" class="text-3xl select-none leading-none shrink-0">🇰🇿</span>
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span id="map-prompt-subtitle" class="text-[10px] uppercase tracking-wider font-bold text-accentSky">Найдите страну на карте</span>
+                            <span id="map-attempt-badge" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-accentRed/20 text-accentRed font-semibold">Ошибок: 1</span>
+                        </div>
+                        <h2 id="map-target-title" class="text-base sm:text-xl font-extrabold text-white tracking-tight leading-snug mt-0.5 break-words">
+                            Казахстан
+                        </h2>
+                    </div>
+                </div>
+
+                <!-- Переключатель подписей для режима «Обзор карты» -->
+                <button id="toggle-labels-btn" onclick="toggleMapLabels()" class="hidden px-3 py-1.5 rounded-xl bg-accentSky/15 hover:bg-accentSky/25 border border-accentSky/40 text-xs font-semibold text-accentSky transition-colors shrink-0 active:scale-95">
+                    Подписи: Выкл
+                </button>
+
+                <button id="map-skip-btn" onclick="skipMapQuestion()" class="px-3 py-1.5 rounded-xl bg-[#0a0d12] hover:bg-slate-800 border border-borderSubtle text-xs font-medium text-slate-300 transition-colors shrink-0 active:scale-95">
+                    Пропустить
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between text-[11px] border-t border-borderSubtle/70 pt-1.5">
+                <span id="map-feedback-pill" class="font-medium text-slate-400 truncate">Нажмите на страну на карте</span>
+                <span id="map-round-progress" class="text-slate-500 font-semibold shrink-0 ml-2">0 / 48</span>
+            </div>
+        </div>
+
+        <!-- БЛОК ИНТЕРАКТИВНОЙ КАРТЫ -->
+        <section id="map-section" class="relative w-full mb-2.5 flex-col fade-in">
+            <div id="map-wrapper" class="relative w-full h-[340px] sm:h-[440px] rounded-2xl border border-borderSubtle overflow-hidden shadow-2xl">
+                <!-- Индикатор загрузки карты -->
+                <div id="map-loader" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0a0d12]/90 text-center p-4">
+                    <div class="w-8 h-8 border-2 border-accentSky border-t-transparent rounded-full animate-spin mb-3"></div>
+                    <p class="text-xs font-medium text-slate-300">Загрузка политической карты Азии...</p>
+                </div>
+
+                <!-- Сообщение об ошибке сети / Fallback -->
+                <div id="map-fallback-msg" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center bg-bgCard p-6 text-center">
+                    <p class="text-sm font-bold text-white mb-1">Не удалось загрузить векторную карту</p>
+                    <p class="text-xs text-slate-400 max-w-md mb-4">Проверьте подключение к интернету. Вы можете продолжить тренировку в тестах или в Атласе.</p>
+                    <div class="flex gap-2">
+                        <button onclick="retryMapLoad()" class="px-4 py-2 rounded-xl bg-bgCardHover border border-borderSubtle text-white text-xs font-semibold">
+                            Повторить
+                        </button>
+                        <button onclick="selectPrimaryTab('quiz')" class="px-4 py-2 rounded-xl bg-accentSky text-bgMain text-xs font-bold">
+                            Перейти к тестам
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SVG Карта -->
+                <svg id="asia-map-svg" class="w-full h-full block"></svg>
+
+                <!-- Всплывающий тултип -->
+                <div id="map-toast" class="pointer-events-none opacity-0 transition-opacity duration-200 absolute top-2.5 left-2.5 right-14 z-10 flex items-start">
+                    <div class="bg-[#0a0d12]/95 border border-borderSubtle backdrop-blur-md px-3 py-1.5 rounded-xl shadow-lg inline-flex items-center gap-2 max-w-full">
+                        <span id="map-toast-flag" class="text-base shrink-0"></span>
+                        <span id="map-toast-text" class="text-xs font-semibold text-white truncate"></span>
+                    </div>
+                </div>
+
+                <!-- Плашка просмотра из Атласа -->
+                <div id="directory-preview-banner" class="hidden absolute top-2.5 left-2.5 right-14 z-10 bg-bgCard/95 border border-accentSky/50 backdrop-blur-md px-3 py-2 rounded-xl shadow-lg flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="preview-flag" class="text-xl shrink-0"></span>
+                        <div class="min-w-0">
+                            <div id="preview-country" class="text-xs sm:text-sm font-bold text-white truncate"></div>
+                            <div id="preview-capital" class="text-[11px] text-accentSky font-medium truncate"></div>
+                        </div>
+                    </div>
+                    <button onclick="closeMapPreview()" class="px-2.5 py-1 rounded-lg bg-accentSky text-bgMain text-xs font-bold shrink-0 active:scale-95">
+                        В атлас
+                    </button>
+                </div>
+
+                <!-- Элементы управления масштабом (Zoom / Pan) -->
+                <div class="absolute bottom-2.5 right-2.5 z-10 flex flex-col gap-1.5">
+                    <button onclick="zoomMap(1.6)" class="w-9 h-9 rounded-xl bg-bgCard/90 hover:bg-bgCardHover border border-borderSubtle text-white font-bold text-base flex items-center justify-center shadow-lg backdrop-blur-sm active:scale-90" title="Приблизить">
+                        +
+                    </button>
+                    <button onclick="zoomMap(0.625)" class="w-9 h-9 rounded-xl bg-bgCard/90 hover:bg-bgCardHover border border-borderSubtle text-white font-bold text-base flex items-center justify-center shadow-lg backdrop-blur-sm active:scale-90" title="Отдалить">
+                        −
+                    </button>
+                    <button onclick="resetMapZoom()" class="w-9 h-9 rounded-xl bg-bgCard/90 hover:bg-bgCardHover border border-borderSubtle text-slate-300 hover:text-white flex items-center justify-center shadow-lg backdrop-blur-sm active:scale-90" title="Сбросить масштаб">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Легенда маркеров -->
+                <div class="absolute bottom-2.5 left-2.5 z-10 pointer-events-none bg-[#0a0d12]/80 border border-borderSubtle/80 backdrop-blur-sm px-2.5 py-1 rounded-lg flex items-center gap-1.5 text-[10px] text-slate-400">
+                    <span class="w-2.5 h-2.5 rounded-full bg-accentSky/30 border border-accentSky inline-block"></span>
+                    <span>Маркеры малых стран (13)</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ЭКРАН ЗАВЕРШЕНИЯ РАУНДА НА КАРТЕ ИЛИ В ТЕСТЕ -->
+        <section id="round-complete-view" class="hidden my-auto bg-bgCard border border-borderSubtle rounded-2xl p-6 text-center shadow-xl fade-in">
+            <div class="w-14 h-14 rounded-2xl bg-accentEmerald/15 border border-accentEmerald/30 text-accentEmerald flex items-center justify-center mx-auto mb-3 text-2xl">
+                🏆
+            </div>
+            <h2 id="complete-title" class="text-lg sm:text-xl font-extrabold text-white mb-1.5">Раунд пройден!</h2>
+            <p id="complete-subtitle" class="text-xs sm:text-sm text-slate-400 max-w-md mx-auto mb-5 leading-relaxed">
+                Вы успешно прошли все страны выбранного региона. Отличный результат!
+            </p>
+            <div class="grid grid-cols-3 gap-2 mb-5 max-w-sm mx-auto">
+                <div class="bg-[#0a0d12] border border-borderSubtle rounded-xl p-2.5">
+                    <div class="text-[10px] text-slate-500 uppercase font-semibold">Верно</div>
+                    <div id="complete-correct" class="text-base font-extrabold text-accentEmerald mt-0.5">0</div>
+                </div>
+                <div class="bg-[#0a0d12] border border-borderSubtle rounded-xl p-2.5">
+                    <div class="text-[10px] text-slate-500 uppercase font-semibold">Точность</div>
+                    <div id="complete-accuracy" class="text-base font-extrabold text-white mt-0.5">100%</div>
+                </div>
+                <div class="bg-[#0a0d12] border border-borderSubtle rounded-xl p-2.5">
+                    <div class="text-[10px] text-slate-500 uppercase font-semibold">Рекорд</div>
+                    <div id="complete-best" class="text-base font-extrabold text-accentSky mt-0.5">0</div>
+                </div>
+            </div>
+            <div class="flex flex-col sm:flex-row justify-center gap-2.5">
+                <button onclick="shareTelegramResult()" class="px-5 py-3 rounded-xl bg-accentSky text-bgMain font-bold text-sm hover:opacity-90 transition-opacity flex items-center justify-center gap-2 active:scale-95">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+                    </svg>
+                    <span>Поделиться в Telegram</span>
+                </button>
+                <button id="fallback-restart-btn" onclick="restartCurrentRound()" class="px-5 py-3 rounded-xl bg-bgCardHover border border-borderSubtle text-white font-semibold text-sm hover:border-slate-600 transition-colors active:scale-95">
+                    Начать заново
+                </button>
+            </div>
+        </section>
+
+        <!-- ЭКРАН ТЕСТОВОЙ ВИКТОРИНЫ (Тест: Столицы / Тест: Страны / Ошибки) -->
+        <section id="quiz-view" class="hidden flex-1 flex-col justify-between fade-in">
+            
+            <!-- Пустое состояние режима Ошибок -->
+            <div id="empty-mistakes-state" class="hidden my-auto bg-bgCard border border-borderSubtle rounded-2xl p-6 text-center">
+                <div class="w-12 h-12 rounded-xl bg-accentEmerald/10 border border-accentEmerald/30 text-accentEmerald flex items-center justify-center mx-auto mb-3.5">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                    </svg>
+                </div>
+                <h2 id="empty-mistakes-title" class="text-base sm:text-lg font-bold text-white mb-1.5">Все ошибки исправлены!</h2>
+                <p id="empty-mistakes-desc" class="text-xs sm:text-sm text-slate-400 max-w-md mx-auto mb-5 leading-relaxed">
+                    Список ошибок пуст. Проходите тесты или ищите страны на карте — если допустите ошибку, она автоматически появится здесь для закрепления.
+                </p>
+                <div class="flex flex-wrap justify-center gap-2.5">
+                    <button onclick="selectPrimaryTab('map')" class="px-5 py-2.5 rounded-xl bg-accentSky text-bgMain font-bold text-xs sm:text-sm active:scale-95">
+                        Открыть карту Азии
+                    </button>
+                    <button onclick="selectPrimaryTab('quiz')" class="px-5 py-2.5 rounded-xl bg-bgCardHover border border-borderSubtle text-white font-semibold text-xs sm:text-sm active:scale-95">
+                        Перейти к тестам
+                    </button>
+                </div>
+            </div>
+
+            <!-- Карточка тестового вопроса -->
+            <div id="active-question-container" class="flex-1 flex flex-col">
+                <div class="mb-2.5">
+                    <div class="flex justify-between text-xs text-slate-400 mb-1 font-medium">
+                        <span id="quiz-mode-label">Угадайте столицу</span>
+                        <span id="session-progress-text">Вопрос 1</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-bgCard rounded-full overflow-hidden border border-borderSubtle">
+                        <div id="session-progress-bar" class="h-full bg-gradient-to-r from-accentSky to-accentEmerald transition-all duration-300" style="width: 10%"></div>
+                    </div>
+                </div>
+
+                <div class="bg-bgCard border border-borderSubtle rounded-2xl p-4 sm:p-5 mb-2.5 text-center relative overflow-hidden">
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#0a0d12] border border-borderSubtle text-[11px] font-medium text-accentSky mb-1.5">
+                        <span id="question-subregion">Центральная Азия</span>
+                    </div>
+                    
+                    <p id="question-prompt" class="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-1">Страна</p>
+                    <div class="flex items-center justify-center gap-2.5 px-2">
+                        <span id="question-flag" class="text-3xl sm:text-4xl shrink-0">🇰🇿</span>
+                        <h2 id="question-target" class="text-xl sm:text-2xl font-extrabold text-white tracking-tight break-words">
+                            Казахстан
+                        </h2>
+                    </div>
+
+                    <div id="mistake-tag" class="hidden mt-2 inline-block text-[10px] text-accentRed font-medium bg-accentRed/10 border border-accentRed/20 px-2.5 py-0.5 rounded">
+                        Требует закрепления
+                    </div>
+                </div>
+
+                <!-- 4 варианта ответа -->
+                <div id="options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2.5"></div>
+
+                <!-- Обратная связь и HTML-фолбэк кнопки Далее (на случай открытия вне Telegram) -->
+                <div class="mt-auto pt-1 min-h-[44px] flex items-center justify-between gap-3">
+                    <div id="feedback-message" class="text-xs sm:text-sm font-medium text-slate-400 break-words">
+                        Выберите один из 4 вариантов
+                    </div>
+                    <button id="next-btn" onclick="nextQuizQuestion()" class="hidden px-5 py-2.5 rounded-xl bg-accentEmerald text-bgMain font-bold text-xs sm:text-sm hover:opacity-90 transition-all flex items-center gap-1.5 shrink-0 active:scale-95">
+                        <span>Дальше</span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ЭКРАН АТЛАСА / СПРАВОЧНИКА (48 стран) -->
+        <section id="directory-view" class="hidden flex-1 flex-col fade-in">
+            <div class="relative mb-2.5">
+                <input 
+                    type="text" 
+                    id="directory-search" 
+                    oninput="renderDirectory()"
+                    placeholder="Поиск по стране или столице..." 
+                    class="w-full bg-bgCard border border-borderSubtle focus:border-accentSky rounded-xl pl-10 pr-20 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition-colors"
+                >
+                <svg class="w-4 h-4 text-slate-500 absolute left-3.5 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
+                <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-3 top-2 text-xs text-slate-400 hover:text-white px-2 py-1 rounded bg-borderSubtle">
+                    Очистить
+                </button>
+            </div>
+
+            <div id="directory-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pb-2"></div>
+        </section>
+
+    </main>
+
+    <!-- Нижняя панель навигации Telegram Mini App (Bottom Tab Bar) для управления одной рукой -->
+    <nav class="tma-bottom-bar fixed bottom-0 left-0 right-0 z-30 bg-[#111620]/95 backdrop-blur-md border-t border-borderSubtle">
+        <div class="max-w-3xl mx-auto px-2 pt-1.5 grid grid-cols-4 gap-1">
+            <button onclick="selectPrimaryTab('map')" id="bnav-map" class="bnav-item flex flex-col items-center justify-center py-1.5 rounded-xl text-accentSky transition-colors active:scale-95">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                <span class="text-[11px] font-bold">Карта</span>
+            </button>
+
+            <button onclick="selectPrimaryTab('quiz')" id="bnav-quiz" class="bnav-item flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white transition-colors active:scale-95">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                <span class="text-[11px] font-semibold">Тест</span>
+            </button>
+
+            <button onclick="selectPrimaryTab('mistakes')" id="bnav-mistakes" class="bnav-item relative flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white transition-colors active:scale-95">
+                <div class="relative">
+                    <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span id="mistakes-badge" class="absolute -top-1 -right-3 px-1.5 py-0.2 text-[9px] font-extrabold rounded-full bg-accentRed text-white leading-tight">0</span>
+                </div>
+                <span class="text-[11px] font-semibold">Ошибки</span>
+            </button>
+
+            <button onclick="selectPrimaryTab('atlas')" id="bnav-atlas" class="bnav-item flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white transition-colors active:scale-95">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
+                </svg>
+                <span class="text-[11px] font-semibold">Атлас</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Модальное окно статистики, облачной синхронизации и шеринга в Telegram -->
+    <div id="stats-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-bgCard border border-borderSubtle rounded-2xl max-w-sm w-full p-5 shadow-2xl fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div id="modal-avatar-box" class="w-10 h-10 rounded-full bg-gradient-to-br from-accentSky to-blue-600 flex items-center justify-center text-bgMain font-extrabold text-sm overflow-hidden">
+                        <span id="modal-avatar-initials">AS</span>
+                        <img id="modal-avatar-img" src="" alt="" class="hidden w-full h-full object-cover" onerror="this.classList.add('hidden'); document.getElementById('modal-avatar-initials').classList.remove('hidden');">
+                    </div>
+                    <div>
+                        <h3 id="modal-user-name" class="text-sm font-bold text-white">Игрок</h3>
+                        <p id="modal-storage-status" class="text-[11px] text-accentEmerald font-medium">Telegram CloudStorage активен</p>
+                    </div>
+                </div>
+                <button onclick="closeStatsModal()" class="w-8 h-8 rounded-lg bg-[#0a0d12] border border-borderSubtle text-slate-400 hover:text-white flex items-center justify-center">
+                    ✕
+                </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 mb-4">
+                <div class="bg-[#0a0d12] border border-borderSubtle rounded-xl p-3">
+                    <div class="text-[10px] text-slate-500 uppercase font-semibold">Верных ответов</div>
+                    <div id="modal-stat-correct" class="text-lg font-extrabold text-accentEmerald mt-0.5">0 / 0</div>
+                </div>
+                <div class="bg-[#0a0d12] border border-borderSubtle rounded-xl p-3">
+                    <div class="text-[10px] text-slate-500 uppercase font-semibold">Точность</div>
+                    <div id="modal-stat-accuracy" class="text-lg font-extrabold text-white mt-0.5">—</div>
+                </div>
+                <div class="bg-[#0a0d12] border border-borderSubtle rounded-xl p-3">
+                    <div class="text-[10px] text-slate-500 uppercase font-semibold">Рекордная серия</div>
+                    <div id="modal-stat-best" class="text-lg font-extrabold text-accentSky mt-0.5">0</div>
+                </div>
+                <div class="bg-[#0a0d12] border border-borderSubtle rounded-xl p-3">
+                    <div class="text-[10px] text-slate-500 uppercase font-semibold">Освоено стран</div>
+                    <div id="modal-stat-mastered" class="text-lg font-extrabold text-amber-400 mt-0.5">0 / 48</div>
+                </div>
+            </div>
+
+            <button onclick="shareTelegramResult()" class="w-full py-3 rounded-xl bg-accentSky text-bgMain font-bold text-sm hover:opacity-90 transition-opacity flex items-center justify-center gap-2 mb-2.5 active:scale-98">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+                </svg>
+                <span>Поделиться результатом</span>
+            </button>
+
+            <button onclick="openResetModal()" class="w-full py-2.5 rounded-xl bg-[#0a0d12] border border-borderSubtle text-xs font-semibold text-slate-400 hover:text-accentRed transition-colors">
+                Сбросить весь прогресс
+            </button>
+        </div>
+    </div>
+
+    <!-- Модальное окно подтверждения сброса -->
+    <div id="reset-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-bgCard border border-borderSubtle rounded-2xl max-w-sm w-full p-5 shadow-2xl fade-in">
+            <h3 class="text-base font-bold text-white mb-1.5">Сбросить весь прогресс?</h3>
+            <p class="text-xs text-slate-400 mb-5 leading-relaxed">
+                Будут обнулены счет, рекордная серия, точность, освоенные страны и список ошибок в Telegram CloudStorage.
+            </p>
+            <div class="flex gap-2.5 justify-end">
+                <button onclick="closeResetModal()" class="px-4 py-2 rounded-lg bg-[#0a0d12] border border-borderSubtle text-xs font-medium text-slate-300 hover:text-white">
+                    Отмена
+                </button>
+                <button onclick="confirmResetStats()" class="px-4 py-2 rounded-lg bg-accentRed text-white text-xs font-bold hover:opacity-90">
+                    Сбросить
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ИНТЕГРАЦИЯ TELEGRAM WEBAPP SDK
+         */
+        const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+        let isTelegramEnv = Boolean(tg && tg.initData && tg.initData.length > 0);
+        let mainButtonAction = null;
+
+        function initTelegramWebApp() {
+            if (!tg) return;
+
+            try {
+                tg.ready();
+                tg.expand();
+
+                if (typeof tg.disableVerticalSwipes === 'function') {
+                    tg.disableVerticalSwipes();
+                }
+
+                // Настройка цветов шапки, фона и нижней панели под темную тему приложения
+                if (typeof tg.setHeaderColor === 'function') {
+                    tg.setHeaderColor('#0a0d12');
+                }
+                if (typeof tg.setBackgroundColor === 'function') {
+                    tg.setBackgroundColor('#0a0d12');
+                }
+                if (typeof tg.setBottomBarColor === 'function') {
+                    tg.setBottomBarColor('#111620');
+                }
+
+                // Обработчик нативной кнопки MainButton
+                if (tg.MainButton) {
+                    tg.MainButton.onClick(() => {
+                        hapticImpact('medium');
+                        if (typeof mainButtonAction === 'function') {
+                            mainButtonAction();
+                        }
+                    });
+                }
+
+                // Обработчик нативной кнопки BackButton
+                if (tg.BackButton) {
+                    tg.BackButton.onClick(() => {
+                        hapticImpact('light');
+                        handleTelegramBack();
+                    });
+                }
+
+                // Персонализация профиля из initDataUnsafe.user
+                const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
+                if (user) {
+                    const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Игрок';
+                    const usernameText = user.username ? `@${user.username}` : 'Telegram • 48 стран Азии';
+                    const initials = ((user.first_name || 'A')[0] + (user.last_name || 'S')[0]).toUpperCase();
+
+                    document.getElementById('tg-user-name').textContent = fullName;
+                    document.getElementById('tg-user-subtitle').textContent = usernameText;
+                    document.getElementById('modal-user-name').textContent = fullName;
+
+                    document.getElementById('tg-avatar-initials').textContent = initials;
+                    document.getElementById('modal-avatar-initials').textContent = initials;
+
+                    if (user.photo_url) {
+                        const headerImg = document.getElementById('tg-avatar-img');
+                        const modalImg = document.getElementById('modal-avatar-img');
+                        headerImg.src = user.photo_url;
+                        headerImg.classList.remove('hidden');
+                        document.getElementById('tg-avatar-initials').classList.add('hidden');
+
+                        modalImg.src = user.photo_url;
+                        modalImg.classList.remove('hidden');
+                        document.getElementById('modal-avatar-initials').classList.add('hidden');
+                    }
+                }
+            } catch (err) {
+                console.warn('Telegram WebApp init warning:', err);
+            }
+        }
+
+        // Тактильная отдача HapticFeedback
+        function hapticImpact(style = 'light') {
+            try {
+                if (tg && tg.HapticFeedback) {
+                    tg.HapticFeedback.impactOccurred(style);
+                }
+            } catch (e) {}
+        }
+
+        function hapticNotification(type = 'success') {
+            try {
+                if (tg && tg.HapticFeedback) {
+                    tg.HapticFeedback.notificationOccurred(type);
+                }
+            } catch (e) {}
+        }
+
+        // Управление нативной кнопкой MainButton
+        function setTelegramMainButton(visible, text = 'Дальше →', callback = null, color = '#10b981') {
+            mainButtonAction = callback;
+            if (!tg || !tg.MainButton) return;
+
+            try {
+                if (visible) {
+                    tg.MainButton.setParams({
+                        text: text,
+                        color: color,
+                        text_color: '#0a0d12',
+                        is_active: true,
+                        is_visible: true
+                    });
+                } else {
+                    tg.MainButton.hide();
+                }
+            } catch (e) {}
+        }
+
+        // Управление нативной кнопкой BackButton
+        function updateTelegramBackButton() {
+            if (!tg || !tg.BackButton) return;
+            try {
+                const shouldShow = state.isPreviewingFromDirectory || state.primaryTab !== 'map' || state.mode !== 'map_countries';
+                if (shouldShow) {
+                    tg.BackButton.show();
+                } else {
+                    tg.BackButton.hide();
+                }
+            } catch (e) {}
+        }
+
+        function handleTelegramBack() {
+            if (!document.getElementById('reset-modal').classList.contains('hidden')) {
+                closeResetModal();
+                return;
+            }
+            if (!document.getElementById('stats-modal').classList.contains('hidden')) {
+                closeStatsModal();
+                return;
+            }
+            if (state.isPreviewingFromDirectory) {
+                closeMapPreview();
+                return;
+            }
+            if (state.navigationHistory.length > 0) {
+                const prev = state.navigationHistory.pop();
+                switchMode(prev.mode, false);
+            } else {
+                selectPrimaryTab('map', false);
+            }
+        }
+
+        /**
+         * 48 ГОСУДАРСТВ ООН В АЗИИ С ТОЧНЫМИ ISO 3166-1 NUMERIC КОДАМИ И КООРДИНАТАМИ
+         */
+        const ASIA_COUNTRIES = [
+            // Центральная Азия и Северная Евразия (6)
+            { id: 'kz', iso: '398', flag: '🇰🇿', country: 'Казахстан', capital: 'Астана', region: 'Центральная Азия', coords: [67.0, 48.0], micro: false },
+            { id: 'kg', iso: '417', flag: '🇰🇬', country: 'Кыргызстан', capital: 'Бишкек', region: 'Центральная Азия', coords: [74.5, 41.2], micro: false },
+            { id: 'ru', iso: '643', flag: '🇷🇺', country: 'Россия', capital: 'Москва', region: 'Центральная Азия', coords: [94.0, 62.0], micro: false },
+            { id: 'tj', iso: '762', flag: '🇹🇯', country: 'Таджикистан', capital: 'Душанбе', region: 'Центральная Азия', coords: [71.2, 38.8], micro: false },
+            { id: 'tm', iso: '795', flag: '🇹🇲', country: 'Туркменистан', capital: 'Ашхабад', region: 'Центральная Азия', coords: [59.5, 39.0], micro: false },
+            { id: 'uz', iso: '860', flag: '🇺🇿', country: 'Узбекистан', capital: 'Ташкент', region: 'Центральная Азия', coords: [64.5, 41.3], micro: false },
+
+            // Восточная Азия (5)
+            { id: 'cn', iso: '156', flag: '🇨🇳', country: 'Китай', capital: 'Пекин', region: 'Восточная Азия', coords: [104.0, 35.0], micro: false },
+            { id: 'kp', iso: '408', flag: '🇰🇵', country: 'КНДР', capital: 'Пхеньян', region: 'Восточная Азия', coords: [127.5, 40.3], micro: false },
+            { id: 'mn', iso: '496', flag: '🇲🇳', country: 'Монголия', capital: 'Улан-Батор', region: 'Восточная Азия', coords: [103.8, 46.8], micro: false },
+            { id: 'kr', iso: '410', flag: '🇰🇷', country: 'Южная Корея', capital: 'Сеул', region: 'Восточная Азия', coords: [127.8, 36.5], micro: false },
+            { id: 'jp', iso: '392', flag: '🇯🇵', country: 'Япония', capital: 'Токио', region: 'Восточная Азия', coords: [138.2, 36.2], micro: false },
+
+            // Южная Азия (9)
+            { id: 'af', iso: '004', flag: '🇦🇫', country: 'Афганистан', capital: 'Кабул', region: 'Южная Азия', coords: [67.7, 33.9], micro: false },
+            { id: 'bd', iso: '050', flag: '🇧🇩', country: 'Бангладеш', capital: 'Дакка', region: 'Южная Азия', coords: [90.3, 23.7], micro: false },
+            { id: 'bt', iso: '064', flag: '🇧🇹', country: 'Бутан', capital: 'Тхимпху', region: 'Южная Азия', coords: [90.43, 27.51], micro: true },
+            { id: 'in', iso: '356', flag: '🇮🇳', country: 'Индия', capital: 'Нью-Дели', region: 'Южная Азия', coords: [78.9, 21.0], micro: false },
+            { id: 'ir', iso: '364', flag: '🇮🇷', country: 'Иран', capital: 'Тегеран', region: 'Южная Азия', coords: [53.6, 32.4], micro: false },
+            { id: 'mv', iso: '462', flag: '🇲🇻', country: 'Мальдивы', capital: 'Мале', region: 'Южная Азия', coords: [73.22, 3.20], micro: true },
+            { id: 'np', iso: '524', flag: '🇳🇵', country: 'Непал', capital: 'Катманду', region: 'Южная Азия', coords: [84.1, 28.3], micro: false },
+            { id: 'pk', iso: '586', flag: '🇵🇰', country: 'Пакистан', capital: 'Исламабад', region: 'Южная Азия', coords: [69.3, 30.3], micro: false },
+            { id: 'lk', iso: '144', flag: '🇱🇰', country: 'Шри-Ланка', capital: 'Шри-Джаяварденепура-Котте', region: 'Южная Азия', coords: [80.7, 7.8], micro: false },
+
+            // Юго-Восточная Азия (11)
+            { id: 'bn', iso: '096', flag: '🇧🇳', country: 'Бруней', capital: 'Бандар-Сери-Бегаван', region: 'Юго-Восточная Азия', coords: [114.72, 4.53], micro: true },
+            { id: 'tl', iso: '626', flag: '🇹🇱', country: 'Восточный Тимор', capital: 'Дили', region: 'Юго-Восточная Азия', coords: [125.72, -8.87], micro: true },
+            { id: 'vn', iso: '704', flag: '🇻🇳', country: 'Вьетнам', capital: 'Ханой', region: 'Юго-Восточная Азия', coords: [108.2, 14.0], micro: false },
+            { id: 'id', iso: '360', flag: '🇮🇩', country: 'Индонезия', capital: 'Джакарта', region: 'Юго-Восточная Азия', coords: [113.9, -2.5], micro: false },
+            { id: 'kh', iso: '116', flag: '🇰🇭', country: 'Камбоджа', capital: 'Пномпень', region: 'Юго-Восточная Азия', coords: [104.9, 12.5], micro: false },
+            { id: 'la', iso: '418', flag: '🇱🇦', country: 'Лаос', capital: 'Вьентьян', region: 'Юго-Восточная Азия', coords: [102.5, 19.8], micro: false },
+            { id: 'my', iso: '458', flag: '🇲🇾', country: 'Малайзия', capital: 'Куала-Лумпур', region: 'Юго-Восточная Азия', coords: [101.9, 4.2], micro: false },
+            { id: 'mm', iso: '104', flag: '🇲🇲', country: 'Мьянма', capital: 'Нейпьидо', region: 'Юго-Восточная Азия', coords: [95.9, 21.9], micro: false },
+            { id: 'sg', iso: '702', flag: '🇸🇬', country: 'Сингапур', capital: 'Сингапур', region: 'Юго-Восточная Азия', coords: [103.82, 1.35], micro: true },
+            { id: 'th', iso: '764', flag: '🇹🇭', country: 'Таиланд', capital: 'Бангкок', region: 'Юго-Восточная Азия', coords: [100.9, 15.8], micro: false },
+            { id: 'ph', iso: '608', flag: '🇵🇭', country: 'Филиппины', capital: 'Манила', region: 'Юго-Восточная Азия', coords: [121.7, 12.8], micro: false },
+
+            // Западная Азия / Ближний Восток и Закавказье (17)
+            { id: 'az', iso: '031', flag: '🇦🇿', country: 'Азербайджан', capital: 'Баку', region: 'Западная Азия', coords: [47.5, 40.1], micro: false },
+            { id: 'am', iso: '051', flag: '🇦🇲', country: 'Армения', capital: 'Ереван', region: 'Западная Азия', coords: [45.03, 40.06], micro: true },
+            { id: 'bh', iso: '048', flag: '🇧🇭', country: 'Бахрейн', capital: 'Манама', region: 'Западная Азия', coords: [50.55, 26.06], micro: true },
+            { id: 'ge', iso: '268', flag: '🇬🇪', country: 'Грузия', capital: 'Тбилиси', region: 'Западная Азия', coords: [43.3, 42.3], micro: false },
+            { id: 'il', iso: '376', flag: '🇮🇱', country: 'Израиль', capital: 'Иерусалим', region: 'Западная Азия', coords: [34.85, 31.04], micro: true },
+            { id: 'jo', iso: '400', flag: '🇯🇴', country: 'Иордания', capital: 'Амман', region: 'Западная Азия', coords: [36.2, 30.5], micro: false },
+            { id: 'iq', iso: '368', flag: '🇮🇶', country: 'Ирак', capital: 'Багдад', region: 'Западная Азия', coords: [43.6, 33.2], micro: false },
+            { id: 'ye', iso: '887', flag: '🇾🇪', country: 'Йемен', capital: 'Сана', region: 'Западная Азия', coords: [48.5, 15.5], micro: false },
+            { id: 'qa', iso: '634', flag: '🇶🇦', country: 'Катар', capital: 'Доха', region: 'Западная Азия', coords: [51.18, 25.35], micro: true },
+            { id: 'cy', iso: '196', flag: '🇨🇾', country: 'Кипр', capital: 'Никосия', region: 'Западная Азия', coords: [33.42, 35.12], micro: true },
+            { id: 'kw', iso: '414', flag: '🇰🇼', country: 'Кувейт', capital: 'Эль-Кувейт', region: 'Западная Азия', coords: [47.48, 29.31], micro: true },
+            { id: 'lb', iso: '422', flag: '🇱🇧', country: 'Ливан', capital: 'Бейрут', region: 'Западная Азия', coords: [35.86, 33.85], micro: true },
+            { id: 'ae', iso: '784', flag: '🇦🇪', country: 'ОАЭ', capital: 'Абу-Даби', region: 'Западная Азия', coords: [53.8, 23.4], micro: false },
+            { id: 'om', iso: '512', flag: '🇴🇲', country: 'Оман', capital: 'Маскат', region: 'Западная Азия', coords: [55.9, 21.4], micro: false },
+            { id: 'ps', iso: '275', flag: '🇵🇸', country: 'Палестина', capital: 'Восточный Иерусалим / Рамалла', region: 'Западная Азия', coords: [35.23, 31.95], micro: true },
+            { id: 'sa', iso: '682', flag: '🇸🇦', country: 'Саудовская Аравия', capital: 'Эр-Рияд', region: 'Западная Азия', coords: [45.0, 23.8], micro: false },
+            { id: 'sy', iso: '760', flag: '🇸🇾', country: 'Сирия', capital: 'Дамаск', region: 'Западная Азия', coords: [38.9, 34.8], micro: false },
+            { id: 'tr', iso: '792', flag: '🇹🇷', country: 'Турция', capital: 'Анкара', region: 'Западная Азия', coords: [35.2, 38.9], micro: false }
+        ];
+
+        const ISO_TO_COUNTRY = {};
+        ASIA_COUNTRIES.forEach(c => { ISO_TO_COUNTRY[c.iso] = c; });
+
+        const SUBREGIONS = [
+            { id: 'all', label: 'Вся Азия (48)' },
+            { id: 'Центральная Азия', label: 'Центральная и Россия' },
+            { id: 'Восточная Азия', label: 'Восточная' },
+            { id: 'Южная Азия', label: 'Южная' },
+            { id: 'Юго-Восточная Азия', label: 'Юго-Восточная' },
+            { id: 'Западная Азия', label: 'Ближний Восток' }
+        ];
+
+        const STORAGE_KEY = 'asia_tma_progress_v1';
+
+        let state = {
+            primaryTab: 'map', // 'map' | 'quiz' | 'mistakes' | 'atlas'
+            mode: 'map_countries', // 'map_countries' | 'map_capitals' | 'explore' | 'quiz_capitals' | 'quiz_countries' | 'mistakes' | 'directory'
+            lastMapSubmode: 'map_countries',
+            lastQuizSubmode: 'quiz_capitals',
+            navigationHistory: [],
+
+            selectedRegion: 'all',
+            streak: 0,
+            bestStreak: 0,
+            totalAnswered: 0,
+            correctAnswered: 0,
+            sessionCount: 0,
+            sessionCorrect: 0,
+            mistakes: [],
+            masteredIds: [],
+
+            // Очередь вопросов без повторений
+            questionQueue: [],
+            lastQuestionId: null,
+
+            // Состояние карты
+            mapLoaded: false,
+            mapTarget: null,
+            mapMisses: 0,
+            mapSolvedIds: new Set(),
+            mapLock: false,
+            showMapLabels: false,
+            isPreviewingFromDirectory: false,
+            isDraggingMap: false,
+            dragStartPos: null,
+
+            // Состояние тестов
+            currentQuiz: null,
+            isQuizAnswered: false,
+            cloudAvailable: false
+        };
+
+        let svg, mapGroup, projection, pathGenerator, zoomBehavior;
+        let toastTimer = null;
+
+        /**
+         * Инициализация приложения
+         */
+        async function initApp() {
+            initTelegramWebApp();
+            await loadStateFromStorage();
+            renderRegionPills();
+            updateStatsUI();
+            initVectorMap();
+            switchMode('map_countries', false);
+        }
+
+        /**
+         * СИНХРОНИЗАЦИЯ ПРОГРЕССА: Telegram CloudStorage + фолбэк на localStorage
+         */
+        function applyLoadedData(rawJson) {
+            if (!rawJson) return;
+            try {
+                const parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+                const validIds = new Set(ASIA_COUNTRIES.map(c => c.id));
+                state.bestStreak = parsed.bestStreak || 0;
+                state.totalAnswered = parsed.totalAnswered || 0;
+                state.correctAnswered = parsed.correctAnswered || 0;
+                state.mistakes = Array.isArray(parsed.mistakes)
+                    ? parsed.mistakes.filter(id => validIds.has(id))
+                    : [];
+                state.masteredIds = Array.isArray(parsed.masteredIds)
+                    ? parsed.masteredIds.filter(id => validIds.has(id))
+                    : [];
+            } catch (e) {
+                console.warn('Ошибка парсинга сохраненных данных:', e);
+            }
+        }
+
+        function loadStateFromStorage() {
+            return new Promise((resolve) => {
+                // Сначала читаем локальный кэш для мгновенного старта
+                try {
+                    const localRaw = localStorage.getItem(STORAGE_KEY);
+                    if (localRaw) applyLoadedData(localRaw);
+                } catch (e) {}
+
+                // Если доступен Telegram CloudStorage (Bot API 6.9+), подтягиваем облачные данные
+                if (tg && tg.CloudStorage && typeof tg.CloudStorage.getItem === 'function') {
+                    try {
+                        tg.CloudStorage.getItem(STORAGE_KEY, (err, value) => {
+                            if (!err) {
+                                state.cloudAvailable = true;
+                                document.getElementById('modal-storage-status').textContent = 'Telegram CloudStorage синхронизирован';
+                                if (value) {
+                                    applyLoadedData(value);
+                                    try { localStorage.setItem(STORAGE_KEY, value); } catch (e) {}
+                                }
+                            } else {
+                                document.getElementById('modal-storage-status').textContent = 'Локальное хранилище устройства';
+                            }
+                            resolve();
+                        });
+                        return;
+                    } catch (e) {}
+                }
+
+                document.getElementById('modal-storage-status').textContent = 'Локальное хранилище устройства';
+                resolve();
+            });
+        }
+
+        function saveStateToStorage() {
+            const payload = JSON.stringify({
+                bestStreak: state.bestStreak,
+                totalAnswered: state.totalAnswered,
+                correctAnswered: state.correctAnswered,
+                mistakes: state.mistakes,
+                masteredIds: state.masteredIds
+            });
+
+            try {
+                localStorage.setItem(STORAGE_KEY, payload);
+            } catch (e) {}
+
+            if (tg && tg.CloudStorage && typeof tg.CloudStorage.setItem === 'function') {
+                try {
+                    tg.CloudStorage.setItem(STORAGE_KEY, payload, (err) => {
+                        if (!err) {
+                            const dot = document.getElementById('cloud-sync-dot');
+                            dot.classList.add('scale-150');
+                            setTimeout(() => dot.classList.remove('scale-150'), 300);
+                        }
+                    });
+                } catch (e) {}
+            }
+        }
+
+        /**
+         * ПОДЕЛИТЬСЯ РЕЗУЛЬТАТОМ В TELEGRAM
+         */
+        function shareTelegramResult() {
+            hapticImpact('medium');
+            const masteredCount = state.masteredIds.length;
+            const accuracy = state.totalAnswered > 0
+                ? Math.round((state.correctAnswered / state.totalAnswered) * 100)
+                : 100;
+
+            const shareText = `🌏 Я изучил ${masteredCount} из 48 стран и столиц Азии с точностью ${accuracy}% (рекордная серия: ${state.bestStreak})! Проверь свои знания географии:`;
+            const appUrl = window.location.href.startsWith('http') ? window.location.href : 'https://t.me';
+
+            if (tg && typeof tg.openTelegramLink === 'function') {
+                const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(appUrl)}&text=${encodeURIComponent(shareText)}`;
+                tg.openTelegramLink(tgShareUrl);
+            } else {
+                const fallbackUrl = `https://t.me/share/url?url=${encodeURIComponent(appUrl)}&text=${encodeURIComponent(shareText)}`;
+                window.open(fallbackUrl, '_blank');
+            }
+        }
+
+        /**
+         * Загрузка TopoJSON с таймаутом
+         */
+        async function fetchWithTimeout(url, timeoutMs = 8000) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const response = await fetch(url, { signal: controller.signal });
+                clearTimeout(timer);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return await response.json();
+            } catch (err) {
+                clearTimeout(timer);
+                throw err;
+            }
+        }
+
+        /**
+         * ИНИЦИАЛИЗАЦИЯ ВЕКТОРНОЙ КАРТЫ АЗИИ (D3.js + TopoJSON)
+         * Проекция повернута .rotate([-90, 0]).center([0, 34]) — Россия и Азия без разрыва на 180-м меридиане
+         */
+        async function initVectorMap() {
+            const wrapper = document.getElementById('map-wrapper');
+            const width = wrapper.clientWidth || 760;
+            const height = wrapper.clientHeight || 420;
+
+            svg = d3.select('#asia-map-svg')
+                .attr('viewBox', `0 0 ${width} ${height}`)
+                .attr('preserveAspectRatio', 'xMidYMid slice');
+
+            svg.selectAll('*').remove();
+            mapGroup = svg.append('g').attr('id', 'map-layers');
+
+            const baseScale = Math.min(width, height) * 0.56;
+            projection = d3.geoMercator()
+                .rotate([-90, 0])
+                .center([0, 34])
+                .scale(baseScale)
+                .translate([width / 2, height / 2]);
+
+            pathGenerator = d3.geoPath().projection(projection);
+
+            zoomBehavior = d3.zoom()
+                .scaleExtent([0.85, 14])
+                .on('start', (event) => {
+                    state.isDraggingMap = false;
+                    if (event.sourceEvent) {
+                        const pt = event.sourceEvent.touches ? event.sourceEvent.touches[0] : event.sourceEvent;
+                        state.dragStartPos = { x: pt.clientX, y: pt.clientY };
+                    }
+                })
+                .on('zoom', (event) => {
+                    if (event.sourceEvent && state.dragStartPos) {
+                        const pt = event.sourceEvent.touches ? event.sourceEvent.touches[0] : event.sourceEvent;
+                        const dist = Math.hypot(pt.clientX - state.dragStartPos.x, pt.clientY - state.dragStartPos.y);
+                        if (dist > 5) {
+                            state.isDraggingMap = true;
+                        }
+                    }
+                    mapGroup.attr('transform', event.transform);
+                    const k = event.transform.k;
+                    mapGroup.selectAll('.country-path').style('stroke-width', `${0.65 / k}px`);
+                    mapGroup.selectAll('.micro-marker-bg')
+                        .attr('r', Math.max(2.5, 6.8 / Math.pow(k, 0.65)))
+                        .style('stroke-width', `${1 / k}px`);
+                    mapGroup.selectAll('.micro-marker-dot')
+                        .attr('r', Math.max(1, 2.3 / Math.pow(k, 0.65)));
+                    mapGroup.selectAll('.map-label-text')
+                        .style('font-size', `${Math.max(4, 10 / Math.pow(k, 0.55))}px`)
+                        .style('stroke-width', `${2.2 / k}px`);
+                })
+                .on('end', () => {
+                    setTimeout(() => { state.isDraggingMap = false; }, 60);
+                });
+
+            svg.call(zoomBehavior);
+
+            const loader = document.getElementById('map-loader');
+            const fallbackMsg = document.getElementById('map-fallback-msg');
+            loader.classList.remove('hidden');
+            fallbackMsg.classList.add('hidden');
+
+            const urls = [
+                'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json',
+                'https://unpkg.com/world-atlas@2/countries-110m.json',
+                'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json'
+            ];
+
+            let topology = null;
+            for (const url of urls) {
+                try {
+                    topology = await fetchWithTimeout(url, 8000);
+                    if (topology && topology.objects && topology.objects.countries) break;
+                } catch (err) {}
+            }
+
+            if (!topology) {
+                loader.classList.add('hidden');
+                fallbackMsg.classList.remove('hidden');
+                return;
+            }
+
+            const countriesGeo = topojson.feature(topology, topology.objects.countries).features;
+
+            mapGroup.append('g')
+                .attr('id', 'countries-layer')
+                .selectAll('path')
+                .data(countriesGeo)
+                .enter()
+                .append('path')
+                .attr('d', pathGenerator)
+                .attr('id', d => {
+                    const iso = String(d.id).padStart(3, '0');
+                    const asiaObj = ISO_TO_COUNTRY[iso];
+                    return asiaObj ? `poly-${asiaObj.id}` : `poly-ext-${iso}`;
+                })
+                .attr('class', d => {
+                    const iso = String(d.id).padStart(3, '0');
+                    return ISO_TO_COUNTRY[iso] ? 'country-path country-asia' : 'country-path country-context';
+                })
+                .on('click', function(event, d) {
+                    event.stopPropagation();
+                    if (state.isDraggingMap) return;
+                    const iso = String(d.id).padStart(3, '0');
+                    const countryObj = ISO_TO_COUNTRY[iso];
+                    if (countryObj) {
+                        handleMapCountryClick(countryObj);
+                    }
+                });
+
+            // Маркеры для 13 карликовых / островных государств
+            const microCountries = ASIA_COUNTRIES.filter(c => c.micro);
+            const markersGroup = mapGroup.append('g')
+                .attr('id', 'micro-markers-layer')
+                .selectAll('g')
+                .data(microCountries)
+                .enter()
+                .append('g')
+                .attr('id', d => `micro-${d.id}`)
+                .attr('class', 'micro-marker')
+                .attr('transform', d => {
+                    const [x, y] = projection(d.coords);
+                    return `translate(${x}, ${y})`;
+                })
+                .on('click', function(event, d) {
+                    event.stopPropagation();
+                    if (state.isDraggingMap) return;
+                    handleMapCountryClick(d);
+                });
+
+            markersGroup.append('circle')
+                .attr('class', 'micro-marker-bg')
+                .attr('r', 6.8);
+
+            markersGroup.append('circle')
+                .attr('class', 'micro-marker-dot')
+                .attr('r', 2.3);
+
+            // Подписи стран для режима «Обзор карты»
+            mapGroup.append('g')
+                .attr('id', 'labels-layer')
+                .style('display', state.showMapLabels ? 'block' : 'none')
+                .selectAll('text')
+                .data(ASIA_COUNTRIES)
+                .enter()
+                .append('text')
+                .attr('id', d => `label-${d.id}`)
+                .attr('class', 'map-label-text')
+                .attr('x', d => projection(d.coords)[0])
+                .attr('y', d => d.micro ? projection(d.coords)[1] - 9 : projection(d.coords)[1])
+                .style('font-size', '9px')
+                .text(d => d.country);
+
+            state.mapLoaded = true;
+            loader.classList.add('hidden');
+            updateMapRegionStyles();
+        }
+
+        function retryMapLoad() {
+            hapticImpact('light');
+            initVectorMap();
+        }
+
+        function zoomMap(factor) {
+            hapticImpact('light');
+            if (!svg || !zoomBehavior) return;
+            svg.transition().duration(250).call(zoomBehavior.scaleBy, factor);
+        }
+
+        function resetMapZoom() {
+            hapticImpact('light');
+            if (!svg || !zoomBehavior) return;
+            svg.transition().duration(350).call(zoomBehavior.transform, d3.zoomIdentity);
+        }
+
+        function focusCountryOnMap(countryObj, zoomLevel = 4.0) {
+            if (!state.mapLoaded || !svg || !projection) return;
+            const wrapper = document.getElementById('map-wrapper');
+            const width = wrapper.clientWidth || 760;
+            const height = wrapper.clientHeight || 420;
+
+            const [x, y] = projection(countryObj.coords);
+            const transform = d3.zoomIdentity
+                .translate(width / 2, height / 2)
+                .scale(zoomLevel)
+                .translate(-x, -y);
+
+            svg.transition().duration(500).call(zoomBehavior.transform, transform);
+        }
+
+        function toggleMapLabels() {
+            hapticImpact('light');
+            state.showMapLabels = !state.showMapLabels;
+            const btn = document.getElementById('toggle-labels-btn');
+            btn.textContent = state.showMapLabels ? 'Подписи: Вкл' : 'Подписи: Выкл';
+            if (state.mapLoaded) {
+                d3.select('#labels-layer').style('display', state.showMapLabels ? 'block' : 'none');
+            }
+        }
+
+        function updateMapRegionStyles() {
+            if (!state.mapLoaded) return;
+
+            ASIA_COUNTRIES.forEach(c => {
+                const inRegion = state.selectedRegion === 'all' || c.region === state.selectedRegion;
+                const poly = d3.select(`#poly-${c.id}`);
+                const micro = d3.select(`#micro-${c.id}`);
+                const label = d3.select(`#label-${c.id}`);
+
+                if (!poly.empty()) poly.classed('country-dimmed', !inRegion);
+                if (!micro.empty()) micro.style('display', inRegion ? 'block' : 'none');
+                if (!label.empty()) label.style('display', inRegion ? 'block' : 'none');
+            });
+        }
+
+        function clearMapHighlights(keepSolved = true) {
+            if (!state.mapLoaded) return;
+
+            ASIA_COUNTRIES.forEach(c => {
+                const isSolved = keepSolved && state.mapSolvedIds.has(c.id);
+                const poly = d3.select(`#poly-${c.id}`);
+                const micro = d3.select(`#micro-${c.id}`);
+
+                if (!poly.empty()) {
+                    poly.classed('country-correct', isSolved)
+                        .classed('country-wrong', false)
+                        .classed('country-highlight', false)
+                        .classed('country-pulse', false);
+                }
+                if (!micro.empty()) {
+                    micro.classed('micro-correct', isSolved)
+                         .classed('micro-wrong', false)
+                         .classed('micro-highlight', false)
+                         .classed('micro-pulse', false);
+                }
+            });
+        }
+
+        /**
+         * ОЧЕРЕДЬ ВОПРОСОВ БЕЗ ЗАЦИКЛИВАНИЯ
+         */
+        function getNextFromQueue() {
+            const pool = getFilteredPool();
+            if (pool.length === 0) return null;
+
+            const validIds = new Set(pool.map(c => c.id));
+            state.questionQueue = state.questionQueue.filter(id => validIds.has(id));
+
+            if (state.questionQueue.length === 0) {
+                let freshIds = shuffleArray(pool.map(c => c.id));
+                if (freshIds.length > 1 && freshIds[0] === state.lastQuestionId) {
+                    const swapIdx = 1 + Math.floor(Math.random() * (freshIds.length - 1));
+                    [freshIds[0], freshIds[swapIdx]] = [freshIds[swapIdx], freshIds[0]];
+                }
+                state.questionQueue = freshIds;
+            }
+
+            const nextId = state.questionQueue.shift();
+            state.lastQuestionId = nextId;
+            return pool.find(c => c.id === nextId) || pool[0];
+        }
+
+        /**
+         * ЛОГИКА РЕЖИМОВ КАРТЫ
+         */
+        function nextMapQuestion() {
+            state.mapLock = false;
+            state.mapMisses = 0;
+            clearMapHighlights(true);
+
+            const pool = getFilteredPool();
+            document.getElementById('map-round-progress').textContent = `${state.mapSolvedIds.size} / ${pool.length}`;
+
+            // Если все страны региона найдены на карте — показываем экран завершения раунда с шерингом и MainButton
+            if (state.mapSolvedIds.size >= pool.length && pool.length > 0) {
+                showRoundCompleteScreen(
+                    'Карта региона пройдена!',
+                    `Вы нашли все ${pool.length} ${getPluralCountries(pool.length)} на карте Азии.`
+                );
+                return;
+            }
+
+            const target = getNextFromQueue();
+            state.mapTarget = target;
+            if (!target) return;
+
+            const flagEl = document.getElementById('map-target-flag');
+            const subEl = document.getElementById('map-prompt-subtitle');
+            const titleEl = document.getElementById('map-target-title');
+            const attemptBadge = document.getElementById('map-attempt-badge');
+            const feedbackPill = document.getElementById('map-feedback-pill');
+
+            attemptBadge.classList.add('hidden');
+            feedbackPill.textContent = 'Нажмите на страну на карте';
+            feedbackPill.className = 'font-medium text-slate-400 truncate';
+
+            if (state.mode === 'map_countries') {
+                flagEl.textContent = target.flag;
+                subEl.textContent = 'Найдите страну на карте';
+                titleEl.textContent = target.country;
+            } else {
+                flagEl.textContent = '🏛️';
+                subEl.textContent = 'Найдите страну со столицей';
+                titleEl.textContent = target.capital;
+            }
+        }
+
+        function skipMapQuestion() {
+            if (!state.mapTarget || state.mapLock) return;
+            hapticNotification('error');
+            const target = state.mapTarget;
+            
+            state.streak = 0;
+            state.totalAnswered++;
+            if (!state.mistakes.includes(target.id)) {
+                state.mistakes.push(target.id);
+            }
+            saveStateToStorage();
+            updateStatsUI();
+
+            highlightCountryState(target.id, 'highlight');
+            showMapToast(target.flag, `Это ${target.country} (${target.capital})`);
+            focusCountryOnMap(target, 3.2);
+
+            state.mapLock = true;
+            setTimeout(() => {
+                nextMapQuestion();
+            }, 1450);
+        }
+
+        function handleMapCountryClick(clickedCountry) {
+            if (state.mode === 'explore' || state.isPreviewingFromDirectory) {
+                hapticImpact('light');
+                clearMapHighlights(false);
+                highlightCountryState(clickedCountry.id, 'highlight');
+                showMapToast(clickedCountry.flag, `${clickedCountry.country} — столица ${clickedCountry.capital}`);
+                if (state.mode === 'explore') {
+                    document.getElementById('map-target-flag').textContent = clickedCountry.flag;
+                    document.getElementById('map-prompt-subtitle').textContent = clickedCountry.region;
+                    document.getElementById('map-target-title').textContent = `${clickedCountry.country} — ${clickedCountry.capital}`;
+                }
+                return;
+            }
+
+            if (['quiz_capitals', 'quiz_countries', 'mistakes'].includes(state.mode)) {
+                hapticImpact('light');
+                showMapToast(clickedCountry.flag, `${clickedCountry.country} — ${clickedCountry.capital}`);
+                return;
+            }
+
+            if (state.mapLock || !state.mapTarget) return;
+
+            if (state.selectedRegion !== 'all' && clickedCountry.region !== state.selectedRegion) {
+                hapticImpact('light');
+                showMapToast(clickedCountry.flag, `${clickedCountry.country} (другой регион)`);
+                return;
+            }
+
+            const target = state.mapTarget;
+            const isCorrect = clickedCountry.id === target.id;
+
+            if (isCorrect) {
+                hapticNotification('success');
+                state.mapLock = true;
+                state.totalAnswered++;
+                state.correctAnswered++;
+                state.sessionCorrect++;
+                state.streak++;
+                if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+
+                if (!state.masteredIds.includes(target.id)) {
+                    state.masteredIds.push(target.id);
+                }
+
+                state.mapSolvedIds.add(target.id);
+                highlightCountryState(target.id, 'correct');
+
+                const feedbackPill = document.getElementById('map-feedback-pill');
+                feedbackPill.innerHTML = `<span class="text-accentEmerald font-bold">Верно!</span> ${target.country}`;
+                showMapToast(target.flag, `Верно: ${target.country} (${target.capital})`);
+
+                saveStateToStorage();
+                updateStatsUI();
+
+                setTimeout(() => {
+                    nextMapQuestion();
+                }, 850);
+            } else {
+                hapticNotification('error');
+                state.mapMisses++;
+                if (state.mapMisses === 1) {
+                    state.totalAnswered++;
+                    state.streak = 0;
+                    if (!state.mistakes.includes(target.id)) {
+                        state.mistakes.push(target.id);
+                    }
+                    saveStateToStorage();
+                    updateStatsUI();
+                }
+
+                highlightCountryState(clickedCountry.id, 'wrong');
+                showMapToast(clickedCountry.flag, `Это ${clickedCountry.country}`);
+
+                const attemptBadge = document.getElementById('map-attempt-badge');
+                attemptBadge.classList.remove('hidden');
+                attemptBadge.textContent = `Ошибок: ${state.mapMisses}`;
+
+                const feedbackPill = document.getElementById('map-feedback-pill');
+                feedbackPill.innerHTML = `<span class="text-accentRed font-semibold">Это ${clickedCountry.country}</span>`;
+
+                if (state.mapMisses >= 2) {
+                    highlightCountryState(target.id, 'pulse');
+                    feedbackPill.innerHTML = `<span class="text-amber-400 font-semibold">Подсказка на карте</span>`;
+                }
+            }
+        }
+
+        function highlightCountryState(countryId, type) {
+            const poly = d3.select(`#poly-${countryId}`);
+            const micro = d3.select(`#micro-${countryId}`);
+
+            if (type === 'correct') {
+                poly.classed('country-pulse', false).classed('country-wrong', false).classed('country-correct', true);
+                micro.classed('micro-pulse', false).classed('micro-wrong', false).classed('micro-correct', true);
+            } else if (type === 'wrong') {
+                poly.classed('country-wrong', true);
+                micro.classed('micro-wrong', true);
+                setTimeout(() => {
+                    if (!state.mapSolvedIds.has(countryId)) {
+                        poly.classed('country-wrong', false);
+                        micro.classed('micro-wrong', false);
+                    }
+                }, 850);
+            } else if (type === 'pulse') {
+                poly.classed('country-pulse', true);
+                micro.classed('micro-pulse', true);
+            } else if (type === 'highlight') {
+                poly.classed('country-highlight', true);
+                micro.classed('micro-highlight', true);
+            }
+        }
+
+        function showMapToast(flag, text) {
+            const toast = document.getElementById('map-toast');
+            document.getElementById('map-toast-flag').textContent = flag;
+            document.getElementById('map-toast-text').textContent = text;
+
+            toast.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        /**
+         * ЭКРАН ЗАВЕРШЕНИЯ РАУНДА + СИНХРОНИЗАЦИЯ С TELEGRAM MAINBUTTON
+         */
+        function showRoundCompleteScreen(title, subtitle) {
+            document.getElementById('map-prompt-bar').classList.add('hidden');
+            document.getElementById('map-section').classList.add('hidden');
+            document.getElementById('quiz-view').classList.add('hidden');
+            document.getElementById('directory-view').classList.add('hidden');
+
+            const completeView = document.getElementById('round-complete-view');
+            completeView.classList.remove('hidden');
+
+            document.getElementById('complete-title').textContent = title;
+            document.getElementById('complete-subtitle').textContent = subtitle;
+            document.getElementById('complete-correct').textContent = state.sessionCorrect;
+            const acc = state.totalAnswered > 0 ? Math.round((state.correctAnswered / state.totalAnswered) * 100) : 100;
+            document.getElementById('complete-accuracy').textContent = `${acc}%`;
+            document.getElementById('complete-best').textContent = state.bestStreak;
+
+            // Включаем нативную кнопку Telegram MainButton «Начать заново»
+            setTelegramMainButton(true, 'Начать заново', () => {
+                restartCurrentRound();
+            }, '#38bdf8');
+        }
+
+        function restartCurrentRound() {
+            state.mapSolvedIds.clear();
+            state.sessionCount = 0;
+            state.sessionCorrect = 0;
+            state.questionQueue = [];
+            setTelegramMainButton(false);
+            switchMode(state.mode, false);
+        }
+
+        /**
+         * ФИЛЬТР ПО СУБРЕГИОНАМ
+         */
+        function renderRegionPills() {
+            const container = document.getElementById('region-pills');
+            container.innerHTML = '';
+
+            SUBREGIONS.forEach(reg => {
+                const isSelected = state.selectedRegion === reg.id;
+                const btn = document.createElement('button');
+                btn.textContent = reg.label;
+                btn.className = `px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-all border shrink-0 active:scale-95 ${
+                    isSelected 
+                        ? 'bg-accentSky/15 border-accentSky text-accentSky shadow-sm' 
+                        : 'bg-bgCard border-borderSubtle text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                }`;
+                btn.onclick = () => {
+                    hapticImpact('light');
+                    selectRegion(reg.id);
+                };
+                container.appendChild(btn);
+            });
+
+            updateRegionCountLabel();
+        }
+
+        function updateRegionCountLabel() {
+            const label = document.getElementById('region-count-label');
+            const pool = getFilteredPool();
+            if (state.mode === 'mistakes') {
+                label.textContent = `Ошибок в выборке: ${pool.length}`;
+            } else {
+                label.textContent = `${pool.length} ${getPluralCountries(pool.length)}`;
+            }
+        }
+
+        function selectRegion(regionId) {
+            state.selectedRegion = regionId;
+            state.mapSolvedIds.clear();
+            state.mapMisses = 0;
+            state.sessionCount = 0;
+            state.sessionCorrect = 0;
+            state.questionQueue = [];
+            setTelegramMainButton(false);
+            renderRegionPills();
+            updateMapRegionStyles();
+
+            if (state.mode === 'directory') {
+                renderDirectory();
+            } else if (state.mode === 'explore') {
+                clearMapHighlights(false);
+            } else if (state.mode === 'map_countries' || state.mode === 'map_capitals') {
+                switchMode(state.mode, false);
+            } else {
+                switchMode(state.mode, false);
+            }
+        }
+
+        function getFilteredPool() {
+            let base = ASIA_COUNTRIES;
+            if (state.selectedRegion !== 'all') {
+                base = base.filter(item => item.region === state.selectedRegion);
+            }
+            if (state.mode === 'mistakes') {
+                base = base.filter(item => state.mistakes.includes(item.id));
+            }
+            return base;
+        }
+
+        /**
+         * НАВИГАЦИЯ ПО НИЖНЕЙ ПАНЕЛИ TMA (BOTTOM TAB BAR) И ПОДРЕЖИМАМ
+         */
+        function selectPrimaryTab(tabName, pushHistory = true) {
+            hapticImpact('light');
+            state.primaryTab = tabName;
+
+            document.querySelectorAll('.bnav-item').forEach(btn => {
+                btn.classList.remove('text-accentSky');
+                btn.classList.add('text-slate-400');
+            });
+            const activeNav = document.getElementById(`bnav-${tabName}`);
+            if (activeNav) {
+                activeNav.classList.remove('text-slate-400');
+                activeNav.classList.add('text-accentSky');
+            }
+
+            if (tabName === 'map') {
+                switchMode(state.lastMapSubmode, pushHistory);
+            } else if (tabName === 'quiz') {
+                switchMode(state.lastQuizSubmode, pushHistory);
+            } else if (tabName === 'mistakes') {
+                switchMode('mistakes', pushHistory);
+            } else if (tabName === 'atlas') {
+                switchMode('directory', pushHistory);
+            }
+        }
+
+        function renderSubmodeSwitcher() {
+            const box = document.getElementById('submode-switcher');
+            box.innerHTML = '';
+
+            if (state.primaryTab === 'map') {
+                box.classList.remove('hidden');
+                const items = [
+                    { id: 'map_countries', label: 'Страны на карте' },
+                    { id: 'map_capitals', label: 'Столицы на карте' },
+                    { id: 'explore', label: 'Обзор карты' }
+                ];
+                items.forEach(item => {
+                    const active = state.mode === item.id;
+                    const btn = document.createElement('button');
+                    btn.textContent = item.label;
+                    btn.className = `flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all active:scale-95 ${
+                        active ? 'bg-bgCard text-accentSky border border-accentSky/40 shadow-sm' : 'text-slate-400 hover:text-white'
+                    }`;
+                    btn.onclick = () => {
+                        hapticImpact('light');
+                        switchMode(item.id);
+                    };
+                    box.appendChild(btn);
+                });
+            } else if (state.primaryTab === 'quiz') {
+                box.classList.remove('hidden');
+                const items = [
+                    { id: 'quiz_capitals', label: 'Угадай столицу (+карта)' },
+                    { id: 'quiz_countries', label: 'Угадай страну' }
+                ];
+                items.forEach(item => {
+                    const active = state.mode === item.id;
+                    const btn = document.createElement('button');
+                    btn.textContent = item.label;
+                    btn.className = `flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all active:scale-95 ${
+                        active ? 'bg-bgCard text-accentSky border border-accentSky/40 shadow-sm' : 'text-slate-400 hover:text-white'
+                    }`;
+                    btn.onclick = () => {
+                        hapticImpact('light');
+                        switchMode(item.id);
+                    };
+                    box.appendChild(btn);
+                });
+            } else {
+                box.classList.add('hidden');
+            }
+        }
+
+        function switchMode(newMode, pushHistory = true) {
+            if (pushHistory && state.mode && state.mode !== newMode) {
+                state.navigationHistory.push({ mode: state.mode });
+                if (state.navigationHistory.length > 10) state.navigationHistory.shift();
+            }
+
+            state.mode = newMode;
+            if (['map_countries', 'map_capitals', 'explore'].includes(newMode)) {
+                state.primaryTab = 'map';
+                state.lastMapSubmode = newMode;
+            } else if (['quiz_capitals', 'quiz_countries'].includes(newMode)) {
+                state.primaryTab = 'quiz';
+                state.lastQuizSubmode = newMode;
+            } else if (newMode === 'mistakes') {
+                state.primaryTab = 'mistakes';
+            } else if (newMode === 'directory') {
+                state.primaryTab = 'atlas';
+            }
+
+            // Синхронизируем активную иконку Bottom Tab Bar
+            document.querySelectorAll('.bnav-item').forEach(btn => {
+                btn.classList.remove('text-accentSky');
+                btn.classList.add('text-slate-400');
+            });
+            const activeNav = document.getElementById(`bnav-${state.primaryTab}`);
+            if (activeNav) {
+                activeNav.classList.remove('text-slate-400');
+                activeNav.classList.add('text-accentSky');
+            }
+
+            renderSubmodeSwitcher();
+
+            state.sessionCount = 0;
+            state.sessionCorrect = 0;
+            state.questionQueue = [];
+            state.mapMisses = 0;
+            state.isPreviewingFromDirectory = false;
+            setTelegramMainButton(false);
+
+            document.getElementById('directory-preview-banner').classList.add('hidden');
+            document.getElementById('round-complete-view').classList.add('hidden');
+
+            const mapPromptBar = document.getElementById('map-prompt-bar');
+            const mapSection = document.getElementById('map-section');
+            const mapWrapper = document.getElementById('map-wrapper');
+            const quizView = document.getElementById('quiz-view');
+            const dirView = document.getElementById('directory-view');
+            const skipBtn = document.getElementById('map-skip-btn');
+            const toggleLabelsBtn = document.getElementById('toggle-labels-btn');
+
+            updateRegionCountLabel();
+            clearMapHighlights(false);
+            updateMapRegionStyles();
+            updateTelegramBackButton();
+
+            if (state.mapLoaded) {
+                d3.select('#labels-layer').style('display', (newMode === 'explore' && state.showMapLabels) ? 'block' : 'none');
+            }
+
+            if (newMode === 'map_countries' || newMode === 'map_capitals') {
+                mapPromptBar.classList.remove('hidden');
+                skipBtn.classList.remove('hidden');
+                toggleLabelsBtn.classList.add('hidden');
+                mapSection.classList.remove('hidden');
+                mapWrapper.classList.remove('h-[180px]', 'sm:h-[210px]');
+                mapWrapper.classList.add('h-[340px]', 'sm:h-[440px]');
+                quizView.classList.add('hidden');
+                dirView.classList.add('hidden');
+                nextMapQuestion();
+            } else if (newMode === 'explore') {
+                mapPromptBar.classList.remove('hidden');
+                skipBtn.classList.add('hidden');
+                toggleLabelsBtn.classList.remove('hidden');
+                document.getElementById('map-attempt-badge').classList.add('hidden');
+                document.getElementById('map-target-flag').textContent = '🌏';
+                document.getElementById('map-prompt-subtitle').textContent = 'Свободное изучение карты';
+                document.getElementById('map-target-title').textContent = 'Нажмите на любую страну';
+                document.getElementById('map-feedback-pill').textContent = 'Показывает название и столицу';
+                document.getElementById('map-round-progress').textContent = '48 стран';
+
+                mapSection.classList.remove('hidden');
+                mapWrapper.classList.remove('h-[180px]', 'sm:h-[210px]');
+                mapWrapper.classList.add('h-[340px]', 'sm:h-[440px]');
+                quizView.classList.add('hidden');
+                dirView.classList.add('hidden');
+            } else if (newMode === 'quiz_capitals') {
+                mapPromptBar.classList.add('hidden');
+                mapSection.classList.remove('hidden');
+                mapWrapper.classList.remove('h-[340px]', 'sm:h-[440px]');
+                mapWrapper.classList.add('h-[180px]', 'sm:h-[210px]');
+                dirView.classList.add('hidden');
+                quizView.classList.remove('hidden');
+                quizView.classList.add('flex');
+                generateQuizQuestion();
+            } else if (newMode === 'quiz_countries' || newMode === 'mistakes') {
+                mapPromptBar.classList.add('hidden');
+                mapSection.classList.add('hidden');
+                dirView.classList.add('hidden');
+                quizView.classList.remove('hidden');
+                quizView.classList.add('flex');
+                generateQuizQuestion();
+            } else if (newMode === 'directory') {
+                mapPromptBar.classList.add('hidden');
+                mapSection.classList.add('hidden');
+                quizView.classList.add('hidden');
+                dirView.classList.remove('hidden');
+                dirView.classList.add('flex');
+                renderDirectory();
+            }
+        }
+
+        /**
+         * ГЕНЕРАЦИЯ ТЕСТОВОГО ВОПРОСА (4 ВАРИАНТА)
+         */
+        function generateQuizQuestion() {
+            setTelegramMainButton(false);
+            const pool = getFilteredPool();
+            const emptyState = document.getElementById('empty-mistakes-state');
+            const activeContainer = document.getElementById('active-question-container');
+
+            if (state.mode === 'mistakes' && pool.length === 0) {
+                emptyState.classList.remove('hidden');
+                activeContainer.classList.add('hidden');
+                const titleEl = document.getElementById('empty-mistakes-title');
+                const descEl = document.getElementById('empty-mistakes-desc');
+                if (state.mistakes.length === 0) {
+                    titleEl.textContent = 'Все ошибки исправлены!';
+                    descEl.textContent = 'Отличная работа! В списке ошибок больше не осталось стран. Продолжайте тренировку на карте или в тестах.';
+                } else {
+                    titleEl.textContent = 'В этом субрегионе ошибок нет';
+                    descEl.textContent = `У вас осталось ${state.mistakes.length} ${getPluralCountries(state.mistakes.length)} в других субрегионах. Выберите «Вся Азия (48)» выше.`;
+                }
+                return;
+            } else {
+                emptyState.classList.add('hidden');
+                activeContainer.classList.remove('hidden');
+            }
+
+            const target = getNextFromQueue();
+            if (!target) return;
+
+            state.isQuizAnswered = false;
+            state.sessionCount++;
+
+            let askType = state.mode === 'quiz_countries' ? 'countries' : 'capitals';
+            if (state.mode === 'mistakes') {
+                askType = Math.random() > 0.5 ? 'capitals' : 'countries';
+            }
+
+            const distractors = shuffleArray(ASIA_COUNTRIES.filter(c => c.id !== target.id)).slice(0, 3);
+            const options = shuffleArray([target, ...distractors]);
+
+            state.currentQuiz = { target, askType, options };
+
+            if (state.mode === 'quiz_capitals' && state.mapLoaded) {
+                clearMapHighlights(false);
+                highlightCountryState(target.id, 'highlight');
+                focusCountryOnMap(target, 3.0);
+            }
+
+            renderQuizUI();
+        }
+
+        function renderQuizUI() {
+            const { target, askType, options } = state.currentQuiz;
+            const poolSize = Math.max(1, getFilteredPool().length);
+
+            const modeLabel = document.getElementById('quiz-mode-label');
+            const promptLabel = document.getElementById('question-prompt');
+            const targetHeading = document.getElementById('question-target');
+            const flagEl = document.getElementById('question-flag');
+            const subregionBadge = document.getElementById('question-subregion');
+            const mistakeTag = document.getElementById('mistake-tag');
+
+            subregionBadge.textContent = target.region;
+
+            if (askType === 'capitals') {
+                modeLabel.textContent = state.mode === 'mistakes' ? 'Умное повторение • Столица' : 'Угадайте столицу';
+                promptLabel.textContent = 'Страна';
+                flagEl.textContent = target.flag;
+                targetHeading.textContent = target.country;
+            } else {
+                modeLabel.textContent = state.mode === 'mistakes' ? 'Умное повторение • Страна' : 'Угадайте страну';
+                promptLabel.textContent = 'Столица';
+                flagEl.textContent = '🏛️';
+                targetHeading.textContent = target.capital;
+            }
+
+            if (state.mistakes.includes(target.id)) {
+                mistakeTag.classList.remove('hidden');
+            } else {
+                mistakeTag.classList.add('hidden');
+            }
+
+            const currentInRound = ((state.sessionCount - 1) % poolSize) + 1;
+            const progressPercent = Math.min(100, (currentInRound / poolSize) * 100);
+            document.getElementById('session-progress-bar').style.width = `${progressPercent}%`;
+            document.getElementById('session-progress-text').textContent = `${currentInRound} / ${poolSize}`;
+
+            const feedback = document.getElementById('feedback-message');
+            feedback.textContent = 'Выберите правильный вариант';
+            feedback.className = 'text-xs sm:text-sm font-medium text-slate-400 break-words';
+            document.getElementById('next-btn').classList.add('hidden');
+
+            const grid = document.getElementById('options-grid');
+            grid.innerHTML = '';
+
+            options.forEach((opt, index) => {
+                const btn = document.createElement('button');
+                btn.id = `opt-btn-${opt.id}`;
+                btn.className = 'option-btn w-full text-left bg-bgCard hover:bg-bgCardHover border border-borderSubtle hover:border-accentSky/70 rounded-xl p-3 transition-all duration-150 flex items-center gap-3 group active:scale-[0.98] min-w-0';
+                
+                const letter = ['A', 'B', 'C', 'D'][index];
+                const answerText = askType === 'capitals' ? opt.capital : `${opt.flag} ${opt.country}`;
+
+                btn.innerHTML = `
+                    <span class="w-7 h-7 rounded-lg bg-[#0a0d12] border border-borderSubtle group-hover:border-accentSky/50 text-xs font-bold text-slate-400 group-hover:text-accentSky flex items-center justify-center shrink-0 transition-colors">
+                        ${letter}
+                    </span>
+                    <span class="text-sm font-semibold text-slate-100 leading-snug break-words min-w-0">
+                        ${answerText}
+                    </span>
+                `;
+
+                btn.onclick = () => handleQuizAnswer(opt.id);
+                grid.appendChild(btn);
+            });
+        }
+
+        function handleQuizAnswer(selectedId) {
+            if (state.isQuizAnswered) return;
+            state.isQuizAnswered = true;
+
+            const { target, askType } = state.currentQuiz;
+            const isCorrect = selectedId === target.id;
+            state.totalAnswered++;
+
+            const selectedBtn = document.getElementById(`opt-btn-${selectedId}`);
+            const correctBtn = document.getElementById(`opt-btn-${target.id}`);
+            const feedback = document.getElementById('feedback-message');
+
+            document.querySelectorAll('.option-btn').forEach(btn => {
+                btn.classList.remove('hover:bg-bgCardHover', 'hover:border-accentSky/70');
+                btn.style.cursor = 'default';
+            });
+
+            if (isCorrect) {
+                hapticNotification('success');
+                state.correctAnswered++;
+                state.sessionCorrect++;
+                state.streak++;
+                if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+
+                if (!state.masteredIds.includes(target.id)) {
+                    state.masteredIds.push(target.id);
+                }
+
+                selectedBtn.classList.add('answer-correct');
+                feedback.innerHTML = `<span class="text-accentEmerald font-semibold">Верно!</span> ${target.flag} ${target.country} — ${target.capital}`;
+
+                if (state.mode === 'quiz_capitals' && state.mapLoaded) {
+                    highlightCountryState(target.id, 'correct');
+                }
+
+                if (state.mode === 'mistakes') {
+                    state.mistakes = state.mistakes.filter(id => id !== target.id);
+                    updateRegionCountLabel();
+                }
+            } else {
+                hapticNotification('error');
+                state.streak = 0;
+                selectedBtn.classList.add('answer-wrong');
+                correctBtn.classList.add('answer-correct');
+
+                const rightAnswerText = askType === 'capitals' ? target.capital : `${target.flag} ${target.country}`;
+                feedback.innerHTML = `<span class="text-accentRed font-semibold">Ошибка.</span> Правильно: <span class="text-white font-semibold">${rightAnswerText}</span>`;
+
+                if (!state.mistakes.includes(target.id)) {
+                    state.mistakes.push(target.id);
+                }
+            }
+
+            saveStateToStorage();
+            updateStatsUI();
+
+            // Активируем нативную Telegram MainButton «Дальше →» и оставляем HTML-фолбэк для браузера
+            setTelegramMainButton(true, 'Дальше →', () => {
+                nextQuizQuestion();
+            }, '#10b981');
+
+            if (!isTelegramEnv) {
+                const nextBtn = document.getElementById('next-btn');
+                nextBtn.classList.remove('hidden');
+            }
+        }
+
+        function nextQuizQuestion() {
+            const poolSize = getFilteredPool().length;
+            if (state.mode !== 'mistakes' && poolSize > 0 && state.sessionCount >= poolSize) {
+                showRoundCompleteScreen(
+                    'Тест завершен!',
+                    `Вы ответили на все ${poolSize} ${getPluralCountries(poolSize)} выбранного региона.`
+                );
+                return;
+            }
+            generateQuizQuestion();
+        }
+
+        /**
+         * АТЛАС / СПРАВОЧНИК И ПРОСМОТР НА КАРТЕ
+         */
+        function renderDirectory() {
+            const listContainer = document.getElementById('directory-list');
+            const searchInput = document.getElementById('directory-search');
+            const clearBtn = document.getElementById('clear-search-btn');
+            const query = searchInput.value.trim().toLowerCase();
+
+            clearBtn.classList.toggle('hidden', query.length === 0);
+
+            let items = ASIA_COUNTRIES;
+            if (state.selectedRegion !== 'all') {
+                items = items.filter(c => c.region === state.selectedRegion);
+            }
+            if (query) {
+                items = items.filter(c => 
+                    c.country.toLowerCase().includes(query) || 
+                    c.capital.toLowerCase().includes(query) ||
+                    c.region.toLowerCase().includes(query)
+                );
+            }
+
+            items = [...items].sort((a, b) => a.country.localeCompare(b.country, 'ru'));
+            listContainer.innerHTML = '';
+
+            if (items.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="col-span-full bg-bgCard border border-borderSubtle rounded-xl p-8 text-center text-sm text-slate-400">
+                        По запросу «${escapeHTML(searchInput.value)}» ничего не найдено.
+                    </div>
+                `;
+                return;
+            }
+
+            items.forEach(item => {
+                const hasMistake = state.mistakes.includes(item.id);
+                const isMastered = state.masteredIds.includes(item.id);
+                const card = document.createElement('div');
+                card.className = 'bg-bgCard border border-borderSubtle hover:border-slate-700 rounded-xl p-3 flex items-center justify-between gap-2.5 transition-colors min-w-0';
+                
+                card.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="text-2xl shrink-0">${item.flag}</span>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <h3 class="text-sm font-bold text-white truncate">${item.country}</h3>
+                                ${isMastered ? '<span class="w-1.5 h-1.5 rounded-full bg-accentEmerald shrink-0" title="Изучено"></span>' : ''}
+                                ${hasMistake ? '<span class="w-1.5 h-1.5 rounded-full bg-accentRed shrink-0" title="Есть в списке ошибок"></span>' : ''}
+                            </div>
+                            <p class="text-xs text-accentSky font-medium break-words">${item.capital}</p>
+                            <p class="text-[10px] text-slate-500 mt-0.5 truncate">${item.region}</p>
+                        </div>
+                    </div>
+                    <button onclick="showCountryFromDirectory('${item.id}')" class="px-2.5 py-1.5 rounded-lg bg-[#0a0d12] hover:bg-accentSky/15 border border-borderSubtle hover:border-accentSky/50 text-[11px] font-semibold text-accentSky transition-colors shrink-0 flex items-center gap-1 active:scale-95" title="Показать на карте">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                        </svg>
+                        <span>Карта</span>
+                    </button>
+                `;
+                listContainer.appendChild(card);
+            });
+        }
+
+        function showCountryFromDirectory(countryId) {
+            hapticImpact('light');
+            const countryObj = ASIA_COUNTRIES.find(c => c.id === countryId);
+            if (!countryObj) return;
+
+            state.isPreviewingFromDirectory = true;
+            updateTelegramBackButton();
+
+            const mapSection = document.getElementById('map-section');
+            const mapWrapper = document.getElementById('map-wrapper');
+            const dirView = document.getElementById('directory-view');
+            const previewBanner = document.getElementById('directory-preview-banner');
+
+            dirView.classList.add('hidden');
+            mapSection.classList.remove('hidden');
+            mapWrapper.classList.remove('h-[180px]', 'sm:h-[210px]');
+            mapWrapper.classList.add('h-[340px]', 'sm:h-[440px]');
+
+            previewBanner.classList.remove('hidden');
+            document.getElementById('preview-flag').textContent = countryObj.flag;
+            document.getElementById('preview-country').textContent = `${countryObj.country} (${countryObj.region})`;
+            document.getElementById('preview-capital').textContent = `Столица: ${countryObj.capital}`;
+
+            clearMapHighlights(false);
+            if (state.mapLoaded) {
+                d3.select('#labels-layer').style('display', 'block');
+                ASIA_COUNTRIES.forEach(c => {
+                    d3.select(`#poly-${c.id}`).classed('country-dimmed', false);
+                    d3.select(`#micro-${c.id}`).style('display', 'block');
+                    d3.select(`#label-${c.id}`).style('display', 'block');
+                });
+            }
+
+            highlightCountryState(countryObj.id, 'highlight');
+            focusCountryOnMap(countryObj, 4.2);
+        }
+
+        function closeMapPreview() {
+            state.isPreviewingFromDirectory = false;
+            updateTelegramBackButton();
+            document.getElementById('directory-preview-banner').classList.add('hidden');
+            document.getElementById('map-section').classList.add('hidden');
+            document.getElementById('directory-view').classList.remove('hidden');
+            if (state.mapLoaded) {
+                d3.select('#labels-layer').style('display', 'none');
+            }
+            updateMapRegionStyles();
+        }
+
+        function clearSearch() {
+            hapticImpact('light');
+            const searchInput = document.getElementById('directory-search');
+            searchInput.value = '';
+            renderDirectory();
+            searchInput.focus();
+        }
+
+        /**
+         * СТАТИСТИКА, МОДАЛЬНЫЕ ОКНА И СБРОС
+         */
+        function updateStatsUI() {
+            document.getElementById('stat-score').textContent = state.correctAnswered;
+            document.getElementById('stat-streak').textContent = state.streak;
+
+            const accuracyEl = document.getElementById('stat-accuracy');
+            let pctText = '—';
+            if (state.totalAnswered > 0) {
+                const pct = Math.round((state.correctAnswered / state.totalAnswered) * 100);
+                pctText = `${pct}%`;
+            }
+            accuracyEl.textContent = pctText;
+
+            const badge = document.getElementById('mistakes-badge');
+            badge.textContent = state.mistakes.length;
+            badge.classList.toggle('hidden', state.mistakes.length === 0);
+
+            // Обновляем данные в модальном окне статистики
+            document.getElementById('modal-stat-correct').textContent = `${state.correctAnswered} / ${state.totalAnswered}`;
+            document.getElementById('modal-stat-accuracy').textContent = pctText;
+            document.getElementById('modal-stat-best').textContent = state.bestStreak;
+            document.getElementById('modal-stat-mastered').textContent = `${state.masteredIds.length} / 48`;
+        }
+
+        function openStatsModal() {
+            hapticImpact('light');
+            updateStatsUI();
+            document.getElementById('stats-modal').classList.remove('hidden');
+            if (tg && tg.BackButton) tg.BackButton.show();
+        }
+
+        function closeStatsModal() {
+            document.getElementById('stats-modal').classList.add('hidden');
+            updateTelegramBackButton();
+        }
+
+        function openResetModal() {
+            hapticImpact('light');
+            closeStatsModal();
+            document.getElementById('reset-modal').classList.remove('hidden');
+            if (tg && tg.BackButton) tg.BackButton.show();
+        }
+
+        function closeResetModal() {
+            document.getElementById('reset-modal').classList.add('hidden');
+            updateTelegramBackButton();
+        }
+
+        function confirmResetStats() {
+            hapticNotification('warning');
+            state.streak = 0;
+            state.bestStreak = 0;
+            state.totalAnswered = 0;
+            state.correctAnswered = 0;
+            state.mistakes = [];
+            state.masteredIds = [];
+            state.mapSolvedIds.clear();
+            state.questionQueue = [];
+            saveStateToStorage();
+            updateStatsUI();
+            updateRegionCountLabel();
+            closeResetModal();
+
+            if (state.mode === 'directory') {
+                renderDirectory();
+            } else if (state.mode === 'explore') {
+                clearMapHighlights(false);
+            } else if (state.mode === 'map_countries' || state.mode === 'map_capitals') {
+                nextMapQuestion();
+            } else {
+                generateQuizQuestion();
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (!['quiz_capitals', 'quiz_countries', 'mistakes'].includes(state.mode)) return;
+            if (!document.getElementById('reset-modal').classList.contains('hidden')) return;
+            if (!document.getElementById('stats-modal').classList.contains('hidden')) return;
+
+            if (!state.isQuizAnswered && ['1', '2', '3', '4'].includes(e.key)) {
+                const idx = parseInt(e.key, 10) - 1;
+                if (state.currentQuiz && state.currentQuiz.options[idx]) {
+                    handleQuizAnswer(state.currentQuiz.options[idx].id);
+                }
+            } else if (state.isQuizAnswered && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                nextQuizQuestion();
+            }
+        });
+
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[m]);
+        }
+
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
