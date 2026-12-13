@@ -302,10 +302,24 @@
         }
 
         .context-land {
-            fill: #0e131d;
-            stroke: #182132;
-            stroke-width: 0.6px;
+            fill: #111824;
+            stroke: #1c2638;
+            stroke-width: 0.55px;
+            stroke-linejoin: round;
             pointer-events: none;
+        }
+
+        .asia-poly {
+            fill: #172234;
+            stroke: #2b3b55;
+            stroke-width: 0.7px;
+            stroke-linejoin: round;
+            cursor: pointer;
+            transition: fill 0.16s ease, opacity 0.2s ease;
+        }
+
+        .asia-poly:hover {
+            fill: #23334d;
         }
 
         .asia-poly {
@@ -1162,8 +1176,8 @@
 
                 <!-- Переключатели подписей и маркеров в правом верхнем углу карты -->
                 <div id="map-top-controls" class="map-top-controls">
-                    <button id="toggle-markers-btn" onclick="toggleMicroMarkers()" class="map-badge-btn active" title="Показать/скрыть точки стран">
-                        <span>● Точки</span>
+                    <button id="toggle-markers-btn" onclick="toggleMicroMarkers()" class="map-badge-btn" title="Показать/скрыть точки всех стран">
+                        <span>● Все точки</span>
                     </button>
                     <button id="toggle-labels-btn" onclick="toggleMapLabels()" class="map-badge-btn" title="Показать/скрыть названия стран">
                         <span>Аа Подписи</span>
@@ -1184,7 +1198,7 @@
                 <!-- Легенда маркеров -->
                 <div id="map-legend-pill" class="map-legend-pill">
                     <span class="legend-dot"></span>
-                    <span>Малые страны и столицы (48)</span>
+                    <span id="map-source-label">Малые страны (13) • Natural Earth</span>
                 </div>
             </div>
         </section>
@@ -1450,74 +1464,74 @@
 
     <script>
         /* =========================================================================
-           1. БАЗА ДАННЫХ: 48 СТРАН АЗИИ + РЕАЛЬНЫЕ ГЕОГРАФИЧЕСКИЕ ПОЛИГОНЫ (LON/LAT)
+           1. БАЗА ДАННЫХ: 48 СТРАН АЗИИ (ISO NUMERIC + КООРДИНАТЫ + ФОЛБЭК)
            ========================================================================= */
         const ASIA_COUNTRIES = [
             // Центральная Азия и Северная Евразия (6)
-            { id: 'ru', flag: '🇷🇺', country: 'Россия', capital: 'Москва', region: 'Центральная Азия', coords: [92.0, 61.5], micro: false },
-            { id: 'kz', flag: '🇰🇿', country: 'Казахстан', capital: 'Астана', region: 'Центральная Азия', coords: [67.0, 48.0], micro: false },
-            { id: 'uz', flag: '🇺🇿', country: 'Узбекистан', capital: 'Ташкент', region: 'Центральная Азия', coords: [63.8, 41.4], micro: false },
-            { id: 'tm', flag: '🇹🇲', country: 'Туркменистан', capital: 'Ашхабад', region: 'Центральная Азия', coords: [59.3, 39.1], micro: false },
-            { id: 'kg', flag: '🇰🇬', country: 'Кыргызстан', capital: 'Бишкек', region: 'Центральная Азия', coords: [74.6, 41.4], micro: false },
-            { id: 'tj', flag: '🇹🇯', country: 'Таджикистан', capital: 'Душанбе', region: 'Центральная Азия', coords: [71.2, 38.8], micro: false },
+            { id: 'ru', iso: 643, flag: '🇷🇺', country: 'Россия', capital: 'Москва', region: 'Центральная Азия', coords: [92.0, 61.5], micro: false },
+            { id: 'kz', iso: 398, flag: '🇰🇿', country: 'Казахстан', capital: 'Астана', region: 'Центральная Азия', coords: [67.0, 48.0], micro: false },
+            { id: 'uz', iso: 860, flag: '🇺🇿', country: 'Узбекистан', capital: 'Ташкент', region: 'Центральная Азия', coords: [63.8, 41.4], micro: false },
+            { id: 'tm', iso: 795, flag: '🇹🇲', country: 'Туркменистан', capital: 'Ашхабад', region: 'Центральная Азия', coords: [59.3, 39.1], micro: false },
+            { id: 'kg', iso: 417, flag: '🇰🇬', country: 'Кыргызстан', capital: 'Бишкек', region: 'Центральная Азия', coords: [74.6, 41.4], micro: false },
+            { id: 'tj', iso: 762, flag: '🇹🇯', country: 'Таджикистан', capital: 'Душанбе', region: 'Центральная Азия', coords: [71.2, 38.8], micro: false },
 
             // Восточная Азия (5)
-            { id: 'cn', flag: '🇨🇳', country: 'Китай', capital: 'Пекин', region: 'Восточная Азия', coords: [104.0, 35.5], micro: false },
-            { id: 'mn', flag: '🇲🇳', country: 'Монголия', capital: 'Улан-Батор', region: 'Восточная Азия', coords: [103.5, 46.8], micro: false },
-            { id: 'kp', flag: '🇰🇵', country: 'КНДР', capital: 'Пхеньян', region: 'Восточная Азия', coords: [127.2, 40.2], micro: false },
-            { id: 'kr', flag: '🇰🇷', country: 'Южная Корея', capital: 'Сеул', region: 'Восточная Азия', coords: [127.8, 36.3], micro: false },
-            { id: 'jp', flag: '🇯🇵', country: 'Япония', capital: 'Токио', region: 'Восточная Азия', coords: [138.2, 36.3], micro: false },
+            { id: 'cn', iso: 156, flag: '🇨🇳', country: 'Китай', capital: 'Пекин', region: 'Восточная Азия', coords: [104.0, 35.5], micro: false },
+            { id: 'mn', iso: 496, flag: '🇲🇳', country: 'Монголия', capital: 'Улан-Батор', region: 'Восточная Азия', coords: [103.5, 46.8], micro: false },
+            { id: 'kp', iso: 408, flag: '🇰🇵', country: 'КНДР', capital: 'Пхеньян', region: 'Восточная Азия', coords: [127.2, 40.2], micro: false },
+            { id: 'kr', iso: 410, flag: '🇰🇷', country: 'Южная Корея', capital: 'Сеул', region: 'Восточная Азия', coords: [127.8, 36.3], micro: false },
+            { id: 'jp', iso: 392, flag: '🇯🇵', country: 'Япония', capital: 'Токио', region: 'Восточная Азия', coords: [138.2, 36.3], micro: false },
 
             // Юго-Восточная Азия (11)
-            { id: 'mm', flag: '🇲🇲', country: 'Мьянма', capital: 'Нейпьидо', region: 'Юго-Восточная Азия', coords: [96.2, 21.5], micro: false },
-            { id: 'th', flag: '🇹🇭', country: 'Таиланд', capital: 'Бангкок', region: 'Юго-Восточная Азия', coords: [101.0, 15.5], micro: false },
-            { id: 'la', flag: '🇱🇦', country: 'Лаос', capital: 'Вьентьян', region: 'Юго-Восточная Азия', coords: [102.6, 19.6], micro: false },
-            { id: 'vn', flag: '🇻🇳', country: 'Вьетнам', capital: 'Ханой', region: 'Юго-Восточная Азия', coords: [106.5, 16.5], micro: false },
-            { id: 'kh', flag: '🇰🇭', country: 'Камбоджа', capital: 'Пномпень', region: 'Юго-Восточная Азия', coords: [104.9, 12.6], micro: false },
-            { id: 'my', flag: '🇲🇾', country: 'Малайзия', capital: 'Куала-Лумпур', region: 'Юго-Восточная Азия', coords: [102.2, 4.0], micro: false },
-            { id: 'sg', flag: '🇸🇬', country: 'Сингапур', capital: 'Сингапур', region: 'Юго-Восточная Азия', coords: [103.85, 1.35], micro: true },
-            { id: 'bn', flag: '🇧🇳', country: 'Бруней', capital: 'Бандар-Сери-Бегаван', region: 'Юго-Восточная Азия', coords: [114.7, 4.5], micro: true },
-            { id: 'id', flag: '🇮🇩', country: 'Индонезия', capital: 'Джакарта', region: 'Юго-Восточная Азия', coords: [113.5, -2.5], micro: false },
-            { id: 'ph', flag: '🇵🇭', country: 'Филиппины', capital: 'Манила', region: 'Юго-Восточная Азия', coords: [122.0, 12.5], micro: false },
-            { id: 'tl', flag: '🇹🇱', country: 'Восточный Тимор', capital: 'Дили', region: 'Юго-Восточная Азия', coords: [125.8, -8.8], micro: true },
+            { id: 'mm', iso: 104, flag: '🇲🇲', country: 'Мьянма', capital: 'Нейпьидо', region: 'Юго-Восточная Азия', coords: [96.2, 21.5], micro: false },
+            { id: 'th', iso: 764, flag: '🇹🇭', country: 'Таиланд', capital: 'Бангкок', region: 'Юго-Восточная Азия', coords: [101.0, 15.5], micro: false },
+            { id: 'la', iso: 418, flag: '🇱🇦', country: 'Лаос', capital: 'Вьентьян', region: 'Юго-Восточная Азия', coords: [102.6, 19.6], micro: false },
+            { id: 'vn', iso: 704, flag: '🇻🇳', country: 'Вьетнам', capital: 'Ханой', region: 'Юго-Восточная Азия', coords: [106.5, 16.5], micro: false },
+            { id: 'kh', iso: 116, flag: '🇰🇭', country: 'Камбоджа', capital: 'Пномпень', region: 'Юго-Восточная Азия', coords: [104.9, 12.6], micro: false },
+            { id: 'my', iso: 458, flag: '🇲🇾', country: 'Малайзия', capital: 'Куала-Лумпур', region: 'Юго-Восточная Азия', coords: [102.2, 4.0], micro: false },
+            { id: 'sg', iso: 702, flag: '🇸🇬', country: 'Сингапур', capital: 'Сингапур', region: 'Юго-Восточная Азия', coords: [103.85, 1.35], micro: true },
+            { id: 'bn', iso: 96,  flag: '🇧🇳', country: 'Бруней', capital: 'Бандар-Сери-Бегаван', region: 'Юго-Восточная Азия', coords: [114.7, 4.5], micro: true },
+            { id: 'id', iso: 360, flag: '🇮🇩', country: 'Индонезия', capital: 'Джакарта', region: 'Юго-Восточная Азия', coords: [113.5, -2.5], micro: false },
+            { id: 'ph', iso: 608, flag: '🇵🇭', country: 'Филиппины', capital: 'Манила', region: 'Юго-Восточная Азия', coords: [122.0, 12.5], micro: false },
+            { id: 'tl', iso: 626, flag: '🇹🇱', country: 'Восточный Тимор', capital: 'Дили', region: 'Юго-Восточная Азия', coords: [125.8, -8.8], micro: true },
 
             // Южная Азия (9)
-            { id: 'in', flag: '🇮🇳', country: 'Индия', capital: 'Нью-Дели', region: 'Южная Азия', coords: [79.0, 22.0], micro: false },
-            { id: 'pk', flag: '🇵🇰', country: 'Пакистан', capital: 'Исламабад', region: 'Южная Азия', coords: [69.0, 30.0], micro: false },
-            { id: 'af', flag: '🇦🇫', country: 'Афганистан', capital: 'Кабул', region: 'Южная Азия', coords: [66.5, 33.8], micro: false },
-            { id: 'ir', flag: '🇮🇷', country: 'Иран', capital: 'Тегеран', region: 'Южная Азия', coords: [54.0, 32.5], micro: false },
-            { id: 'np', flag: '🇳🇵', country: 'Непал', capital: 'Катманду', region: 'Южная Азия', coords: [84.2, 28.2], micro: false },
-            { id: 'bt', flag: '🇧🇹', country: 'Бутан', capital: 'Тхимпху', region: 'Южная Азия', coords: [90.4, 27.5], micro: true },
-            { id: 'bd', flag: '🇧🇩', country: 'Бангладеш', capital: 'Дакка', region: 'Южная Азия', coords: [90.3, 23.8], micro: false },
-            { id: 'lk', flag: '🇱🇰', country: 'Шри-Ланка', capital: 'Шри-Джаяварденепура-Котте', region: 'Южная Азия', coords: [80.7, 7.8], micro: false },
-            { id: 'mv', flag: '🇲🇻', country: 'Мальдивы', capital: 'Мале', region: 'Южная Азия', coords: [73.3, 3.5], micro: true },
+            { id: 'in', iso: 356, flag: '🇮🇳', country: 'Индия', capital: 'Нью-Дели', region: 'Южная Азия', coords: [79.0, 22.0], micro: false },
+            { id: 'pk', iso: 586, flag: '🇵🇰', country: 'Пакистан', capital: 'Исламабад', region: 'Южная Азия', coords: [69.0, 30.0], micro: false },
+            { id: 'af', iso: 4,   flag: '🇦🇫', country: 'Афганистан', capital: 'Кабул', region: 'Южная Азия', coords: [66.5, 33.8], micro: false },
+            { id: 'ir', iso: 364, flag: '🇮🇷', country: 'Иран', capital: 'Тегеран', region: 'Южная Азия', coords: [54.0, 32.5], micro: false },
+            { id: 'np', iso: 524, flag: '🇳🇵', country: 'Непал', capital: 'Катманду', region: 'Южная Азия', coords: [84.2, 28.2], micro: false },
+            { id: 'bt', iso: 64,  flag: '🇧🇹', country: 'Бутан', capital: 'Тхимпху', region: 'Южная Азия', coords: [90.4, 27.5], micro: true },
+            { id: 'bd', iso: 50,  flag: '🇧🇩', country: 'Бангладеш', capital: 'Дакка', region: 'Южная Азия', coords: [90.3, 23.8], micro: false },
+            { id: 'lk', iso: 144, flag: '🇱🇰', country: 'Шри-Ланка', capital: 'Шри-Джаяварденепура-Котте', region: 'Южная Азия', coords: [80.7, 7.8], micro: false },
+            { id: 'mv', iso: 462, flag: '🇲🇻', country: 'Мальдивы', capital: 'Мале', region: 'Южная Азия', coords: [73.3, 3.5], micro: true },
 
             // Западная Азия / Ближний Восток и Закавказье (17)
-            { id: 'tr', flag: '🇹🇷', country: 'Турция', capital: 'Анкара', region: 'Западная Азия', coords: [35.2, 39.0], micro: false },
-            { id: 'ge', flag: '🇬🇪', country: 'Грузия', capital: 'Тбилиси', region: 'Западная Азия', coords: [43.4, 42.1], micro: false },
-            { id: 'am', flag: '🇦🇲', country: 'Армения', capital: 'Ереван', region: 'Западная Азия', coords: [44.9, 40.2], micro: true },
-            { id: 'az', flag: '🇦🇿', country: 'Азербайджан', capital: 'Баку', region: 'Западная Азия', coords: [47.7, 40.3], micro: false },
-            { id: 'sy', flag: '🇸🇾', country: 'Сирия', capital: 'Дамаск', region: 'Западная Азия', coords: [38.5, 35.0], micro: false },
-            { id: 'lb', flag: '🇱🇧', country: 'Ливан', capital: 'Бейрут', region: 'Западная Азия', coords: [35.8, 33.9], micro: true },
-            { id: 'il', flag: '🇮🇱', country: 'Израиль', capital: 'Иерусалим', region: 'Западная Азия', coords: [34.9, 31.3], micro: true },
-            { id: 'ps', flag: '🇵🇸', country: 'Палестина', capital: 'Восточный Иерусалим / Рамалла', region: 'Западная Азия', coords: [35.3, 32.0], micro: true },
-            { id: 'jo', flag: '🇯🇴', country: 'Иордания', capital: 'Амман', region: 'Западная Азия', coords: [36.8, 31.2], micro: false },
-            { id: 'iq', flag: '🇮🇶', country: 'Ирак', capital: 'Багдад', region: 'Западная Азия', coords: [43.5, 33.2], micro: false },
-            { id: 'kw', flag: '🇰🇼', country: 'Кувейт', capital: 'Эль-Кувейт', region: 'Западная Азия', coords: [47.6, 29.4], micro: true },
-            { id: 'sa', flag: '🇸🇦', country: 'Саудовская Аравия', capital: 'Эр-Рияд', region: 'Западная Азия', coords: [44.5, 24.0], micro: false },
-            { id: 'bh', flag: '🇧🇭', country: 'Бахрейн', capital: 'Манама', region: 'Западная Азия', coords: [50.55, 26.1], micro: true },
-            { id: 'qa', flag: '🇶🇦', country: 'Катар', capital: 'Доха', region: 'Западная Азия', coords: [51.2, 25.3], micro: true },
-            { id: 'ae', flag: '🇦🇪', country: 'ОАЭ', capital: 'Абу-Даби', region: 'Западная Азия', coords: [54.2, 23.7], micro: false },
-            { id: 'om', flag: '🇴🇲', country: 'Оман', capital: 'Маскат', region: 'Западная Азия', coords: [56.5, 21.2], micro: false },
-            { id: 'ye', flag: '🇾🇪', country: 'Йемен', capital: 'Сана', region: 'Западная Азия', coords: [48.0, 15.6], micro: false },
-            { id: 'cy', flag: '🇨🇾', country: 'Кипр', capital: 'Никосия', region: 'Западная Азия', coords: [33.3, 35.1], micro: true }
+            { id: 'tr', iso: 792, flag: '🇹🇷', country: 'Турция', capital: 'Анкара', region: 'Западная Азия', coords: [35.2, 39.0], micro: false },
+            { id: 'ge', iso: 268, flag: '🇬🇪', country: 'Грузия', capital: 'Тбилиси', region: 'Западная Азия', coords: [43.4, 42.1], micro: false },
+            { id: 'am', iso: 51,  flag: '🇦🇲', country: 'Армения', capital: 'Ереван', region: 'Западная Азия', coords: [44.9, 40.2], micro: true },
+            { id: 'az', iso: 31,  flag: '🇦🇿', country: 'Азербайджан', capital: 'Баку', region: 'Западная Азия', coords: [47.7, 40.3], micro: false },
+            { id: 'sy', iso: 760, flag: '🇸🇾', country: 'Сирия', capital: 'Дамаск', region: 'Западная Азия', coords: [38.5, 35.0], micro: false },
+            { id: 'lb', iso: 422, flag: '🇱🇧', country: 'Ливан', capital: 'Бейрут', region: 'Западная Азия', coords: [35.8, 33.9], micro: true },
+            { id: 'il', iso: 376, flag: '🇮🇱', country: 'Израиль', capital: 'Иерусалим', region: 'Западная Азия', coords: [34.9, 31.3], micro: true },
+            { id: 'jo', iso: 400, flag: '🇯🇴', country: 'Иордания', capital: 'Амман', region: 'Западная Азия', coords: [36.8, 31.2], micro: false },
+            { id: 'iq', iso: 368, flag: '🇮🇶', country: 'Ирак', capital: 'Багдад', region: 'Западная Азия', coords: [43.5, 33.2], micro: false },
+            { id: 'kw', iso: 414, flag: '🇰🇼', country: 'Кувейт', capital: 'Эль-Кувейт', region: 'Западная Азия', coords: [47.6, 29.4], micro: true },
+            { id: 'sa', iso: 682, flag: '🇸🇦', country: 'Саудовская Аравия', capital: 'Эр-Рияд', region: 'Западная Азия', coords: [44.5, 24.0], micro: false },
+            { id: 'bh', iso: 48,  flag: '🇧🇭', country: 'Бахрейн', capital: 'Манама', region: 'Западная Азия', coords: [50.55, 26.1], micro: true },
+            { id: 'qa', iso: 634, flag: '🇶🇦', country: 'Катар', capital: 'Доха', region: 'Западная Азия', coords: [51.2, 25.3], micro: true },
+            { id: 'ae', iso: 784, flag: '🇦🇪', country: 'ОАЭ', capital: 'Абу-Даби', region: 'Западная Азия', coords: [54.2, 23.7], micro: false },
+            { id: 'om', iso: 512, flag: '🇴🇲', country: 'Оман', capital: 'Маскат', region: 'Западная Азия', coords: [56.5, 21.2], micro: false },
+            { id: 'ye', iso: 887, flag: '🇾🇪', country: 'Йемен', capital: 'Сана', region: 'Западная Азия', coords: [48.0, 15.6], micro: false },
+            { id: 'cy', iso: 196, flag: '🇨🇾', country: 'Кипр', capital: 'Никосия', region: 'Западная Азия', coords: [33.3, 35.1], micro: true }
         ];
 
-        // Географические полигоны (lon, lat) для политической карты Азии и фоновых материков
-        const CONTEXT_POLYGONS = [
-            // Европа (фоновый контур)
-            [[26, 42], [28, 45], [32, 46], [30, 52], [24, 54], [14, 54], [6, 51], [-4, 48], [-9, 39], [-5, 36], [3, 43], [12, 44], [16, 40], [22, 38], [26, 42]],
-            // Скандинавия
+        const ISO_TO_COUNTRY = new Map(ASIA_COUNTRIES.map(c => [c.iso, c]));
+        // Дополнительные коды для спорных/составных территорий Natural Earth (Тайвань 158 -> Китай, Северный Кипр -99 -> Кипр, Сомалиленд и др.)
+        const EXTRA_ISO_ALIASES = new Map([
+            [158, 'cn'], // Тайвань отображается как часть геометрии Китая
+            [275, 'il']  // Палестина (Западный берег / Газа) в 110m/50m
+        ]);
             [[5, 59], [10, 64], [18, 69], [28, 71], [30, 66], [24, 60], [18, 59], [13, 56], [8, 58], [5, 59]],
             // Северо-Восточная Африка (фоновый контур)
             [[25, 31], [32, 31], [35, 27], [43, 12], [51, 12], [47, 2], [40, -10], [25, -10], [25, 31]],
@@ -1681,10 +1695,10 @@
             mapQueue: [],
             mapLastId: null,
             exploredCountry: null,
-            showMarkers: true,
+            showAllDots: false,
             showLabels: false,
             isPreviewingFromAtlas: false,
-
+            worldFeatures: null,
             // Трансформация (Zoom / Pan) нативного SVG
             tx: 0,
             ty: 0,
@@ -1710,19 +1724,240 @@
         let toastTimer = null;
 
         /* =========================================================================
-           3. БЕЗОПАСНАЯ ИНТЕГРАЦИЯ TELEGRAM WEBAPP SDK
+           5. НАТИВНЫЙ TOPOJSON-ДЕКОДЕР + REAL WORLD MAP ENGINE (ZERO DEPENDENCIES)
            ========================================================================= */
-        const tg = (typeof window !== 'undefined' && window.Telegram && window.Telegram.WebApp)
-            ? window.Telegram.WebApp
-            : null;
-        let mainBtnCallback = null;
+        // Компактный декодер TopoJSON v1/v2 -> GeoJSON FeatureCollection на чистом JS
+        function decodeTopoJson(topology, objectName) {
+            const obj = topology.objects[objectName];
+            if (!obj) return [];
+            const tf = topology.transform;
+            const decodedArcs = topology.arcs.map(arc => {
+                let x = 0, y = 0;
+                return arc.map(pt => {
+                    x += pt[0];
+                    y += pt[1];
+                    return tf
+                        ? [x * tf.scale[0] + tf.translate[0], y * tf.scale[1] + tf.translate[1]]
+                        : [x, y];
+                });
+            });
 
-        function safeTgCall(fn) {
-            try {
-                if (tg) fn(tg);
-            } catch (e) {
-                // Игнорируем ограничения старых версий клиентов или обычного браузера
+            function stitchArcs(arcIndexes) {
+                const coords = [];
+                arcIndexes.forEach(idx => {
+                    const isRev = idx < 0;
+                    const arc = decodedArcs[isRev ? ~idx : idx];
+                    if (!arc) return;
+                    const pts = isRev ? [...arc].reverse() : arc;
+                    for (let i = (coords.length > 0 ? 1 : 0); i < pts.length; i++) {
+                        coords.push(pts[i]);
+                    }
+                });
+                return coords;
             }
+
+            const geometries = obj.type === 'GeometryCollection' ? obj.geometries : [obj];
+            return geometries.map(geom => {
+                let polygons = [];
+                if (geom.type === 'Polygon') {
+                    polygons = [geom.arcs.map(stitchArcs)];
+                } else if (geom.type === 'MultiPolygon') {
+                    polygons = geom.arcs.map(poly => poly.map(stitchArcs));
+                }
+                return {
+                    id: geom.id != null ? Number(geom.id) : null,
+                    properties: geom.properties || {},
+                    polygons
+                };
+            });
+        }
+
+        // Проекция координат [lon, lat] с корректным сдвигом антимеридиана для Чукотки (lon < -30 -> +360)
+        function normalizeLon(lon) {
+            return lon < -30 ? lon + 360 : lon;
+        }
+
+        function projectLonLat([rawLon, lat]) {
+            const lon = normalizeLon(rawLon);
+            // Карта мира от Атлантики (-25°) до Тихого океана (+210°), центр в Азии
+            const minLon = -25;
+            const maxLon = 215;
+            const x = ((lon - minLon) / (maxLon - minLon)) * 800;
+
+            // Проекция Миллера / мягкий Меркатор без искажения полярных областей
+            const clampedLat = Math.max(-60, Math.min(82, lat));
+            const rad = (clampedLat * Math.PI) / 180;
+            const mercY = Math.log(Math.tan(Math.PI / 4 + rad * 0.4));
+            const maxMerc = Math.log(Math.tan(Math.PI / 4 + (82 * Math.PI / 180) * 0.4));
+            const minMerc = Math.log(Math.tan(Math.PI / 4 + (-58 * Math.PI / 180) * 0.4));
+
+            const y = ((maxMerc - mercY) / (maxMerc - minMerc)) * 460;
+            return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+        }
+
+        // Разбиение кольца полигона при пересечении разреза -30°/330° (защита от горизонтальных полос через весь экран)
+        function splitAntimeridianRing(ring) {
+            if (!ring || ring.length < 3) return [];
+            const segments = [[]];
+            for (let i = 0; i < ring.length; i++) {
+                const pt = ring[i];
+                if (i > 0) {
+                    const prevLon = normalizeLon(ring[i - 1][0]);
+                    const currLon = normalizeLon(pt[0]);
+                    if (Math.abs(currLon - prevLon) > 180) {
+                        segments.push([]);
+                    }
+                }
+                segments[segments.length - 1].push(pt);
+            }
+            return segments.filter(seg => seg.length >= 3);
+        }
+
+        function ringToSvgPath(ring, splitCheck = false) {
+            const ringsToRender = splitCheck ? splitAntimeridianRing(ring) : [ring];
+            return ringsToRender.map(subRing => {
+                return subRing.map((pt, i) => {
+                    const [x, y] = projectLonLat(pt);
+                    return `${i === 0 ? 'M' : 'L'}${x},${y}`;
+                }).join(' ') + ' Z';
+            }).join(' ');
+        }
+
+        function renderMapSvgFromFeatures(features) {
+            const viewport = document.getElementById('map-viewport');
+            if (!viewport) return;
+
+            let contextHtml = '';
+            const asiaPathsById = new Map();
+
+            if (features && features.length > 0) {
+                features.forEach(feat => {
+                    if (!feat.polygons || feat.polygons.length === 0) return;
+                    // Пропускаем Антарктиду (ISO 10)
+                    if (feat.id === 10) return;
+
+                    let countryObj = feat.id != null ? ISO_TO_COUNTRY.get(feat.id) : null;
+                    if (!countryObj && feat.id != null && EXTRA_ISO_ALIASES.has(feat.id)) {
+                        const aliasId = EXTRA_ISO_ALIASES.get(feat.id);
+                        countryObj = ASIA_COUNTRIES.find(c => c.id === aliasId);
+                    }
+
+                    const dStr = feat.polygons.map(poly =>
+                        poly.map(ring => ringToSvgPath(ring, true)).join(' ')
+                    ).join(' ');
+
+                    if (!dStr.trim()) return;
+
+                    if (countryObj) {
+                        const prev = asiaPathsById.get(countryObj.id) || '';
+                        asiaPathsById.set(countryObj.id, `${prev} ${dStr}`.trim());
+                    } else {
+                        contextHtml += `<path class="context-land" d="${dStr}"></path>`;
+                    }
+                });
+            } else {
+                // Мгновенный встроенный фолбэк до ответа CDN (или при работе 100% офлайн)
+                CONTEXT_POLYGONS.forEach(ring => {
+                    contextHtml += `<path class="context-land" d="${ringToSvgPath(ring, false)}"></path>`;
+                });
+                ASIA_COUNTRIES.forEach(c => {
+                    const rings = COUNTRY_POLYGONS[c.id];
+                    if (rings && rings.length > 0) {
+                        asiaPathsById.set(c.id, rings.map(r => ringToSvgPath(r, false)).join(' '));
+                    }
+                });
+            }
+
+            let asiaHtml = '';
+            ASIA_COUNTRIES.forEach(c => {
+                const dAttr = asiaPathsById.get(c.id);
+                if (dAttr) {
+                    asiaHtml += `<path id="poly-${c.id}" data-cid="${c.id}" class="asia-poly" d="${dAttr}"></path>`;
+                }
+            });
+
+            // Маркеры стран: по умолчанию видны только для 13 карликовых государств; остальные включаются кнопкой «Все точки»
+            let markersHtml = `<g id="markers-layer">`;
+            ASIA_COUNTRIES.forEach(c => {
+                const [cx, cy] = projectLonLat(c.coords);
+                const hasPoly = asiaPathsById.has(c.id);
+                const isMicro = c.micro || !hasPoly;
+                const ringR = isMicro ? 6.5 : 4.2;
+                const dotR = isMicro ? 2.2 : 1.5;
+                markersHtml += `
+                    <g id="marker-${c.id}" data-cid="${c.id}" data-micro="${isMicro ? '1' : '0'}" class="micro-group" transform="translate(${cx}, ${cy})">
+                        <circle class="micro-hit" r="13"></circle>
+                        <circle class="micro-ring" r="${ringR}"></circle>
+                        <circle class="micro-dot" r="${dotR}"></circle>
+                    </g>
+                `;
+            });
+            markersHtml += `</g>`;
+
+            // Подписи стран
+            let labelsHtml = `<g id="labels-layer" style="display: ${state.showLabels ? 'block' : 'none'};">`;
+            ASIA_COUNTRIES.forEach(c => {
+                const [cx, cy] = projectLonLat(c.coords);
+                const offsetY = c.micro ? cy - 9 : cy - 6;
+                labelsHtml += `<text id="label-${c.id}" class="country-label" x="${cx}" y="${offsetY}">${c.country}</text>`;
+            });
+            labelsHtml += `</g>`;
+
+            viewport.innerHTML = contextHtml + asiaHtml + markersHtml + labelsHtml;
+            updateMapVisibilityFilters();
+            clearMapStyles(true);
+            applyMapTransform();
+        }
+
+        async function fetchNaturalEarthWorldMap() {
+            const urls110m = [
+                'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json',
+                'https://unpkg.com/world-atlas@2/countries-110m.json',
+                'https://fastly.jsdelivr.net/npm/world-atlas@2/countries-110m.json'
+            ];
+
+            const fetchWithTimeout = (url, ms = 6000) => {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), ms);
+                return fetch(url, { signal: controller.signal })
+                    .then(res => {
+                        clearTimeout(timer);
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        return res.json();
+                    });
+            };
+
+            try {
+                const fetcher = typeof Promise.any === 'function'
+                    ? Promise.any(urls110m.map(u => fetchWithTimeout(u, 6500)))
+                    : fetchWithTimeout(urls110m[0], 6500);
+
+                const topo = await fetcher;
+                const features = decodeTopoJson(topo, 'countries');
+                if (features && features.length > 50) {
+                    state.worldFeatures = features;
+                    renderMapSvgFromFeatures(features);
+                    const lbl = document.getElementById('map-source-label');
+                    if (lbl) lbl.textContent = 'Карта мира • Natural Earth';
+                }
+            } catch (err) {
+                console.warn('Natural Earth CDN fallback active:', err);
+            }
+        }
+
+        function buildNativeVectorMap() {
+            // 1. Мгновенный рендер на 1-м кадре из встроенного фолбэка
+            renderMapSvgFromFeatures(null);
+            // 2. Сфокусируем начальный вид на Евразии и Азии (чтобы Азия занимала центральную область экрана)
+            state.scale = 1.45;
+            state.tx = -235;
+            state.ty = -35;
+            applyMapTransform();
+            // 3. Привязываем жесты и клики
+            attachMapInteractions();
+            // 4. Асинхронно загружаем реальную геометрию стран мира Natural Earth
+            fetchNaturalEarthWorldMap();
+        }
         }
 
         function initTelegramSDK() {
@@ -2072,28 +2307,30 @@
         function applyMapTransform() {
             const viewport = document.getElementById('map-viewport');
             if (!viewport) return;
-            // Ограничиваем сдвиг, чтобы карта не улетала за пределы экрана
-            const maxOffset = 480 * state.scale;
-            state.tx = Math.max(-maxOffset, Math.min(480, state.tx));
-            state.ty = Math.max(-320 * state.scale, Math.min(320, state.ty));
+            const maxOffset = 650 * state.scale;
+            state.tx = Math.max(-maxOffset, Math.min(650, state.tx));
+            state.ty = Math.max(-420 * state.scale, Math.min(420, state.ty));
 
             viewport.setAttribute('transform', `translate(${state.tx.toFixed(1)}, ${state.ty.toFixed(1)}) scale(${state.scale.toFixed(3)})`);
 
             // Компенсируем толщину обводки и размер маркеров при приближении
-            const inv = 1 / Math.pow(state.scale, 0.6);
+            const inv = 1 / Math.pow(state.scale, 0.65);
+            document.querySelectorAll('.context-land').forEach(el => {
+                el.style.strokeWidth = `${(0.55 / state.scale).toFixed(2)}px`;
+            });
             document.querySelectorAll('.asia-poly').forEach(el => {
-                el.style.strokeWidth = `${(0.75 / state.scale).toFixed(2)}px`;
+                el.style.strokeWidth = `${(0.7 / state.scale).toFixed(2)}px`;
             });
             document.querySelectorAll('.micro-group').forEach(g => {
                 const isMicro = g.getAttribute('data-micro') === '1';
                 const ring = g.querySelector('.micro-ring');
                 const dot = g.querySelector('.micro-dot');
                 if (ring) {
-                    ring.setAttribute('r', ((isMicro ? 7.2 : 5.2) * inv).toFixed(2));
-                    ring.style.strokeWidth = `${(1.1 / state.scale).toFixed(2)}px`;
+                    ring.setAttribute('r', ((isMicro ? 6.5 : 4.2) * inv).toFixed(2));
+                    ring.style.strokeWidth = `${(1.0 / state.scale).toFixed(2)}px`;
                 }
                 if (dot) {
-                    dot.setAttribute('r', ((isMicro ? 2.5 : 1.8) * inv).toFixed(2));
+                    dot.setAttribute('r', ((isMicro ? 2.2 : 1.5) * inv).toFixed(2));
                 }
             });
             document.querySelectorAll('.country-label').forEach(lbl => {
@@ -2104,19 +2341,19 @@
 
         function zoomMap(factor) {
             hapticImpact('light');
-            const nextScale = Math.min(8, Math.max(0.85, state.scale * factor));
+            const nextScale = Math.min(10, Math.max(0.85, state.scale * factor));
             setMapScaleCentered(nextScale);
         }
 
         function resetMapZoom() {
             hapticImpact('light');
-            state.tx = 0;
-            state.ty = 0;
-            state.scale = 1;
+            state.scale = 1.45;
+            state.tx = -235;
+            state.ty = -35;
             applyMapTransform();
         }
 
-        function focusCountryOnMap(countryObj, targetScale = 3.2) {
+        function focusCountryOnMap(countryObj, targetScale = 3.5) {
             const [px, py] = projectLonLat(countryObj.coords);
             state.scale = targetScale;
             state.tx = 400 - px * targetScale;
@@ -2126,9 +2363,9 @@
 
         function toggleMicroMarkers() {
             hapticImpact('light');
-            state.showMarkers = !state.showMarkers;
+            state.showAllDots = !state.showAllDots;
             const btn = document.getElementById('toggle-markers-btn');
-            btn.classList.toggle('active', state.showMarkers);
+            btn.classList.toggle('active', state.showAllDots);
             updateMapVisibilityFilters();
         }
 
@@ -2155,7 +2392,7 @@
                 }
                 if (marker) {
                     const isMicro = marker.getAttribute('data-micro') === '1';
-                    const shouldShowMarker = inRegion && (isMicro || state.showMarkers);
+                    const shouldShowMarker = inRegion && (isMicro || state.showAllDots);
                     marker.style.display = shouldShowMarker ? 'block' : 'none';
                 }
                 if (label) {
